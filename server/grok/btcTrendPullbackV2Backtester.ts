@@ -127,6 +127,9 @@ export function runBtcTrendPullbackV2Backtest(
     !Number.isFinite(startingCapital) || startingCapital <= 0 ||
     !Number.isFinite(riskPct) || riskPct <= 0 || riskPct > 1 ||
     !Number.isFinite(maxNotionalPct) || maxNotionalPct <= 0 || maxNotionalPct > 100 ||
+    !Number.isFinite(feeBps) || feeBps < 0 ||
+    !Number.isFinite(slippageBps) || slippageBps < 0 ||
+    !Number.isFinite(spreadBps) || spreadBps < 0 ||
     !Number.isFinite(oneWayCostRate) || oneWayCostRate < 0 ||
     !Number.isInteger(maxHoldBars) || maxHoldBars < 1
   ) {
@@ -250,7 +253,10 @@ export function runBtcTrendPullbackV2Backtest(
         const entryPrice = bar.open;
         const stopDistance = 1.5 * signalAtr;
         const riskBudget = equity * (riskPct / 100);
-        const riskSizedNotional = (riskBudget / (stopDistance / entryPrice)) ;
+        const stopPrice = entryPrice - stopDistance;
+        const priceRiskPct = stopDistance / entryPrice;
+        const roundTripCostPct = oneWayCostRate * (1 + stopPrice / entryPrice);
+        const riskSizedNotional = riskBudget / (priceRiskPct + roundTripCostPct);
         const notional = Math.min(riskSizedNotional, equity * (maxNotionalPct / 100));
         if (notional > 0) {
           const qty = notional / entryPrice;
@@ -259,8 +265,8 @@ export function runBtcTrendPullbackV2Backtest(
             entryIndex: i,
             entryTime: bar.openTime,
             entryPrice,
-            initialStopPrice: entryPrice - stopDistance,
-            stopPrice: entryPrice - stopDistance,
+            initialStopPrice: stopPrice,
+            stopPrice,
             oneR: stopDistance,
             remainingQty: qty,
             initialQty: qty,

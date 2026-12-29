@@ -1981,7 +1981,8 @@ async function startServer() {
         return;
       }
       const interval = parseInterval(req.body?.interval ?? '4h');
-      const limit = Math.max(200, Math.min(5000, Number(req.body?.limit ?? 1600)));
+      const defaultLimit = interval === '1h' ? 8760 : 1600;
+      const limit = Math.max(200, Math.min(20_000, Number(req.body?.limit ?? defaultLimit)));
       const fetched = await fetchAndCacheResearchCandles(check.normalized, interval, limit);
       res.json({ ok: true, quality: fetched.quality, datasets: listAllResearchDatasets() });
     } catch (err) {
@@ -1999,11 +2000,11 @@ async function startServer() {
       }
       const interval = parseInterval(req.body?.interval ?? '4h');
       const loaded = loadResearchCandlesFromDisk(check.normalized, interval)
-        ?? await fetchAndCacheResearchCandles(check.normalized, interval, 1600);
+        ?? await fetchAndCacheResearchCandles(check.normalized, interval, interval === '1h' ? 8760 : 1600);
       const btcLoaded = check.normalized === 'BTCUSDT'
         ? null
         : (loadResearchCandlesFromDisk('BTCUSDT', interval)
-          ?? await fetchAndCacheResearchCandles('BTCUSDT', interval, 1600).catch(() => null));
+          ?? await fetchAndCacheResearchCandles('BTCUSDT', interval, interval === '1h' ? 8760 : 1600).catch(() => null));
 
       const riskOverride: Partial<ExperimentRiskConfig> = {
         riskPerTradePct: req.body?.riskPerTradePct !== undefined ? Math.max(0.1, Math.min(2, Number(req.body.riskPerTradePct))) : 0.5,

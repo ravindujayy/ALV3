@@ -582,7 +582,7 @@ export const VIBE_CANDIDATES: StrategyCandidateDef[] = [
       const e20 = frame.ema20[i], e50 = frame.ema50[i], e50Prev5 = frame.ema50[i - 5];
       const rsi = frame.rsi14[i], rsiPrev = frame.rsi14[i - 1];
       const adx = frame.adx14[i], atr = frame.atr14[i], relVol = frame.relVol[i] ?? 0;
-      if ([e9,e21,e9Prev,e21Prev,e20,e50,e50Prev5,rsi,rsiPrev,adx,atr].some(v => v === null) || atr === null || atr <= 0) return null;
+      if ([e9,e21,e9Prev,e21Prev,e20,e50,e50Prev5,rsi,rsiPrev,atr].some(v => v === null) || adx === null || atr === null || atr <= 0) return null;
       if (adx < 18 || relVol < 1 || frame.regimes[i] === 'HIGH_VOL') return null;
       const sl = clampPct((atr * 1.5 / c.close) * 100, 0.2, 8);
       const tp = clampPct(sl * 1.2, 0.24, 9.6);

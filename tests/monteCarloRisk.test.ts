@@ -48,3 +48,32 @@ test('PnL bootstrap rejects invalid samples and settings', () => {
   assert.throws(() => runMonteCarloRisk({ tradePnlsUsd: [10, -5], startingEquity: 0 }), /positive finite/);
   assert.throws(() => runMonteCarloRisk({ tradePnlsUsd: [10, -5], startingEquity: 100, simulations: 10 }), /between 100/);
 });
+
+test('moving-block bootstrap is reproducible and reports its contiguous block size', () => {
+  const input = {
+    tradePnlsUsd: [120, -80, 65, -140, 90, 25, -30, 75],
+    startingEquity: 10_000,
+    simulations: 500,
+    resamplingMethod: 'moving-block' as const,
+    blockLength: 3,
+    seed: 123,
+  };
+  const first = runMonteCarloRisk(input);
+  const second = runMonteCarloRisk(input);
+  assert.deepEqual(first, second);
+  assert.equal(first.method, 'moving-block-bootstrap');
+  assert.equal(first.blockLength, 3);
+  assert.ok(first.probabilityOfLossPct >= 0 && first.probabilityOfLossPct <= 100);
+  assert.ok(first.probabilityOfDrawdownBreachPct >= 0 && first.probabilityOfDrawdownBreachPct <= 100);
+});
+
+test('moving-block bootstrap validates block length and method', () => {
+  assert.throws(
+    () => runMonteCarloRisk({ tradePnlsUsd: [1, 2, 3], startingEquity: 100, resamplingMethod: 'moving-block', blockLength: 1 }),
+    /Block length/
+  );
+  assert.throws(
+    () => runMonteCarloRisk({ tradePnlsUsd: [1, 2, 3], startingEquity: 100, resamplingMethod: 'moving-block', blockLength: 4 }),
+    /Block length/
+  );
+});

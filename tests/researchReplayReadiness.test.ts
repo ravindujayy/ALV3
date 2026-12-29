@@ -17,8 +17,7 @@ function proposal(overrides: Partial<ResearchProposalInput> = {}) {
     costModel: { feeBps: 5, slippageBps: 3, spreadBps: 2 }, ...overrides,
   };
   const result = validateResearchProposal(input, { now: NOW });
-  assert.equal(result.ok, true);
-  if (!result.ok) throw new Error(result.message);
+  if (result.ok === false) throw new Error(result.message);
   return result.proposal;
 }
 

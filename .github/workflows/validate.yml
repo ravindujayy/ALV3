@@ -28,6 +28,9 @@ jobs:
       - name: Research adapter authentication tests
         run: bun test tests/researchAdapterAuth.test.ts
 
+      - name: Research evidence HTTP route tests
+        run: bun test tests/researchEvidenceRouter.test.ts
+
       - name: Research proposal validation tests
         run: bun test tests/researchProposal.test.ts
 

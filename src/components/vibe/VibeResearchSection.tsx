@@ -680,11 +680,11 @@ export function VibeResearchSection({
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
                           <p className="text-slate-400">Probability of ending loss</p>
-                          <p className="font-mono tabular-nums text-lg text-slate-100">{valReport.blockBootstrapRisk?.probabilityOfLossPct ?? 0.toFixed(1)}%</p>
+                          <p className="font-mono tabular-nums text-lg text-slate-100">{(valReport.blockBootstrapRisk?.probabilityOfLossPct ?? 0).toFixed(1)}%</p>
                         </div>
                         <div>
-                          <p className="text-slate-400">Chance of ≥ {(valReport.blockBootstrapRisk?.drawdownThresholdPct ?? 0.2 * 100).toFixed(0)}% drawdown</p>
-                          <p className="font-mono tabular-nums text-lg text-slate-100">{valReport.blockBootstrapRisk?.probabilityOfDrawdownBreachPct ?? 0.toFixed(1)}%</p>
+                          <p className="text-slate-400">Chance of ≥ {((valReport.blockBootstrapRisk?.drawdownThresholdPct ?? 0.2) * 100).toFixed(0)}% drawdown</p>
+                          <p className="font-mono tabular-nums text-lg text-slate-100">{(valReport.blockBootstrapRisk?.probabilityOfDrawdownBreachPct ?? 0).toFixed(1)}%</p>
                         </div>
                         <div>
                           <p className="text-slate-400">Median ending equity</p>
@@ -692,7 +692,7 @@ export function VibeResearchSection({
                         </div>
                         <div>
                           <p className="text-slate-400">P95 maximum drawdown</p>
-                          <p className="font-mono tabular-nums text-sm text-rose-300">{valReport.blockBootstrapRisk?.maxDrawdownPct.p95 ?? 0.toFixed(2)}%</p>
+                          <p className="font-mono tabular-nums text-sm text-rose-300">{(valReport.blockBootstrapRisk?.maxDrawdownPct.p95 ?? 0).toFixed(2)}%</p>
                         </div>
                       </div>
                       <p className="text-[11px] text-slate-500">{(valReport.blockBootstrapRisk?.simulations ?? 0).toLocaleString()} paths · {valReport.blockBootstrapRisk?.blockLength ?? '—'} contiguous trades/block. Preserves local trade ordering; still a diagnostic, not a forecast.</p>

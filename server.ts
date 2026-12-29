@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { timingSafeEqual } from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +50,14 @@ import { DEFAULT_DEEP_TARGETS, listCachedHistoryMeta, loadHistoricalDataset } fr
 import { loadHoldoutRegistry } from './server/vibe/vibeHoldout.ts';
 import { VibePhase4Store } from './server/vibe/vibePhase4.ts';
 import { VibeForwardShadowStore } from './server/vibe/vibeForwardShadow.ts';
-import type { MarketInterval, StrategyStatus } from './src/aiTypes.ts';
+import { validateResearchProposal } from './server/integrations/researchProposal.ts';
+import { ResearchProposalStore } from './server/integrations/researchProposalStore.ts';
+import { assessResearchReplayReadiness } from './server/integrations/researchReplayReadiness.ts';
+import { nativeResearchAdapterKey, runNativeResearchReplay } from './server/integrations/researchReplayEngine.ts';
+import { ResearchReplayStore } from './server/integrations/researchReplayStore.ts';
+import { createResearchEvidenceRouter } from './server/integrations/researchEvidenceRouter.ts';
+import { isResearchAdapterAuthorized } from './server/integrations/researchAdapterAuth.ts';
+import type { ExchangeSource, MarketInterval, StrategyStatus } from './src/aiTypes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,6 +80,13 @@ const VALID_STRAT_STATUSES = new Set<StrategyStatus>([
   'PAUSED',
   'REJECTED',
 ]);
+
+function hasResearchAdapterToken(req: Request): boolean {
+  return isResearchAdapterAuthorized(
+    process.env.RESEARCH_ADAPTER_INGEST_TOKEN,
+    req.get('x-research-ingest-token'),
+  );
+}
 
 function parseInterval(raw: unknown): MarketInterval {
   return typeof raw === 'string' && VALID_INTERVALS.has(raw as MarketInterval)
@@ -160,6 +175,8 @@ async function startServer() {
   const vibeResearchScheduler = new VibeResearchScheduler(vibeDiscoveryStore);
   const vibePhase4Store = new VibePhase4Store();
   const vibeForwardShadow = new VibeForwardShadowStore();
+  const researchProposalStore = new ResearchProposalStore();
+  const researchReplayStore = new ResearchReplayStore();
   vibeForwardShadow.startSchedulerIfActive({ runCatchUpTick: true, catchUpDelayMs: 3_000 });
   const liveManager = new LiveTradingManager();
 
@@ -1209,6 +1226,88 @@ async function startServer() {
       res.json({ ok: true, result, state: vibePaperStore.getPublicState() });
     } catch (err) {
       res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Research evidence endpoints are isolated from the PAPER execution services.
+  app.use(createResearchEvidenceRouter({
+    proposalStore: researchProposalStore,
+    replayStore: researchReplayStore,
+    getExpectedToken: () => process.env.RESEARCH_ADAPTER_INGEST_TOKEN,
+  }));
+
+  app.get('/api/vibe/research-proposals/:id/replay-readiness', (req: Request, res: Response) => {
+    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
+      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
+      return;
+    }
+    if (!hasResearchAdapterToken(req)) {
+      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
+      return;
+    }
+    const proposal = researchProposalStore.get(req.params.id);
+    if (!proposal) { res.status(404).json({ ok: false, code: 'PROPOSAL_NOT_FOUND', executionAllowed: false }); return; }
+    // The native ALV3 rule adapter is a local, versioned strategy implementation;
+    // no upstream framework code is executed inside this process.
+    const adapter = nativeResearchAdapterKey(proposal.source);
+    const readiness = assessResearchReplayReadiness({ proposal, registeredAdapters: adapter ? [adapter] : [], consumedRanges: researchReplayStore.consumedRanges() });
+    res.json({ ok: true, proposalId: proposal.proposalId, readiness, executionAllowed: false });
+  });
+
+  app.post('/api/vibe/research-proposals/:id/replay', async (req: Request, res: Response) => {
+    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
+      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
+      return;
+    }
+    if (!hasResearchAdapterToken(req)) {
+      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
+      return;
+    }
+    const proposal = researchProposalStore.get(req.params.id);
+    if (!proposal) { res.status(404).json({ ok: false, code: 'PROPOSAL_NOT_FOUND', executionAllowed: false }); return; }
+    if (researchReplayStore.hasProposal(proposal.proposalId)) {
+      res.status(409).json({ ok: false, code: 'HOLDOUT_ALREADY_CONSUMED', error: 'This proposal has already consumed its one-time replay holdout.', executionAllowed: false });
+      return;
+    }
+    try {
+      if (proposal.marketType !== 'spot') {
+        res.status(422).json({ ok: false, code: 'UNSUPPORTED_MARKET_TYPE', error: 'The first native replay adapter supports spot markets only.', executionAllowed: false });
+        return;
+      }
+      const dataset = await loadHistoricalDataset(proposal.symbol, proposal.timeframe, { targetBars: 3000 });
+      const meta = dataset.meta;
+      if (meta.closedBars < 1200 || meta.gapCount > 0 || meta.missingBars > 0 || meta.duplicateCount > 0 ||
+          meta.invalidCount > 0 || !meta.monotonic || meta.coveragePct < 99.99 || meta.tailRefreshError) {
+        res.status(422).json({
+          ok: false, code: 'HISTORICAL_DATA_QUALITY_REJECTED',
+          error: 'Historical dataset did not pass strict replay integrity requirements.',
+          dataset: { bars: meta.closedBars, coveragePct: meta.coveragePct, gaps: meta.gapCount, duplicates: meta.duplicateCount, invalid: meta.invalidCount, monotonic: meta.monotonic, tailRefreshError: meta.tailRefreshError ?? null },
+          executionAllowed: false,
+        });
+        return;
+      }
+      const holdouts = loadHoldoutRegistry();
+      const consumedRanges = [
+        ...holdouts.consumedRanges.map((range) => ({ timeframe: range.timeframe, startMs: range.startMs, endMs: range.endMs, id: range.id })),
+        ...holdouts.frozenHoldouts.map((range) => ({ timeframe: range.timeframe, startMs: range.startMs, endMs: range.endMs, id: 'frozen:' + range.id })),
+        ...researchReplayStore.consumedRanges(),
+      ];
+      const replay = runNativeResearchReplay({
+        proposal, candles: dataset.candles, dataSource: meta.source as ExchangeSource,
+        datasetUpdatedAt: meta.updatedAt, consumedRanges, now: Date.now(),
+      });
+      const appended = researchReplayStore.append(replay);
+      if (!appended.ok) {
+        res.status(409).json({ ok: false, code: appended.code, error: appended.message, executionAllowed: false });
+        return;
+      }
+      res.json({
+        ok: true, replay: appended.replay,
+        evidence: { stored: true, total: appended.total, holdoutConsumed: true },
+        executionAllowed: false,
+      });
+    } catch (err) {
+      res.status(422).json({ ok: false, code: 'REPLAY_REJECTED', error: err instanceof Error ? err.message : String(err), executionAllowed: false });
     }
   });
 

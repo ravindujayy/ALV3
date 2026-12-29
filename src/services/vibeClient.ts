@@ -1,4 +1,4 @@
-import type { BacktestResult, MarketInterval, StrategyConfig, StrategyRecord, StrategyStatus } from '../aiTypes';
+import type { BacktestResult, BacktestSummaryMetrics, ExchangeSource, MarketInterval, StrategyConfig, StrategyRecord, StrategyStatus } from '../aiTypes';
 
 export interface AccountNamespace {
   botId: 'arbitrage' | 'vibe_trading';
@@ -1262,4 +1262,111 @@ export const triggerDataBackup = () =>
   reqJson<{ ok: boolean; backupsCreated: string[]; dataFiles: Array<{ name: string; sizeBytes: number; updatedAt: string }> }>(
     '/api/platform/backup',
     { method: 'POST' }
+  );
+
+
+export interface ResearchProposalRecord {
+  proposalId: string;
+  source: string;
+  adapterVersion: string;
+  upstreamRevision: string;
+  strategyId: string;
+  strategyVersion: string;
+  configHash: string;
+  configManifest?: Record<string, unknown>;
+  symbol: string;
+  marketType: 'spot' | 'perp';
+  timeframe: MarketInterval;
+  direction: 'LONG' | 'SHORT' | 'FLAT';
+  confidence: number;
+  rationale: string;
+  generatedAt: number;
+  expiresAt: number;
+  observedAt: number;
+  dataSource: string;
+  dataTimestamp: number;
+  sampleSize: number;
+  costModel: {
+    feeBps: number;
+    slippageBps: number;
+    spreadBps: number;
+    fundingBps?: number;
+    borrowBps?: number;
+  };
+  receivedAt: number;
+  status: 'RECEIVED_RESEARCH_ONLY';
+  executionAllowed: false;
+}
+
+export const fetchResearchProposals = (token: string, limit = 100) =>
+  reqJson<{
+    ok: boolean;
+    count: number;
+    proposals: ResearchProposalRecord[];
+    executionAllowed: false;
+  }>(`/api/vibe/research-proposals?limit=${encodeURIComponent(String(limit))}`, {
+    headers: { 'x-research-ingest-token': token },
+  });
+
+
+export interface ResearchReplayReadinessView {
+  status: 'READY_FOR_REPLAY' | 'NOT_REPRODUCIBLE' | 'INVALID_HISTORICAL_DATA' | 'HOLDOUT_CONTAMINATED';
+  reproducible: boolean;
+  reasons: string[];
+  strategyMapping: string | null;
+  configHashVerified: boolean;
+  split: {
+    train: { startIndex: number; endIndexExclusive: number; startTime: number; endTime: number };
+    validation: { startIndex: number; endIndexExclusive: number; startTime: number; endTime: number };
+    holdout: { startIndex: number; endIndexExclusive: number; startTime: number; endTime: number };
+    embargoBars: number;
+    totalBars: number;
+  } | null;
+  executionAllowed: false;
+}
+
+export const assessResearchProposalReplayReadiness = (token: string, proposalId: string) =>
+  reqJson<{ ok: boolean; proposalId: string; readiness: ResearchReplayReadinessView; executionAllowed: false }>(
+    `/api/vibe/research-proposals/${encodeURIComponent(proposalId)}/replay-readiness`,
+    { headers: { 'x-research-ingest-token': token } }
+  );
+
+
+export interface ResearchReplayWindowView {
+  startTime: number;
+  endTime: number;
+  bars: number;
+  metrics: BacktestSummaryMetrics;
+}
+
+export interface ResearchReplayResultView {
+  status: 'REPLAYED_RESEARCH_ONLY';
+  proposalId: string;
+  strategyMapping: string;
+  configHash: string;
+  symbol: string;
+  timeframe: string;
+  marketType: 'spot';
+  dataSource: ExchangeSource;
+  datasetUpdatedAt: number;
+  datasetBars: number;
+  train: ResearchReplayWindowView;
+  validation: ResearchReplayWindowView;
+  holdout: ResearchReplayWindowView;
+  costAssumptionsBps: { feePerSide: number; slippagePerSide: number; spreadPerSide: number };
+  startingBalanceUsd: number;
+  ranAt: string;
+  executionAllowed: false;
+}
+
+export const runResearchProposalReplay = (token: string, proposalId: string) =>
+  reqJson<{ ok: boolean; replay: ResearchReplayResultView; evidence: { stored: boolean; total: number; holdoutConsumed: boolean }; executionAllowed: false }>(
+    `/api/vibe/research-proposals/${encodeURIComponent(proposalId)}/replay`,
+    { method: 'POST', headers: { 'x-research-ingest-token': token } }
+  );
+
+export const fetchResearchReplays = (token: string, limit = 100) =>
+  reqJson<{ ok: boolean; count: number; replays: ResearchReplayResultView[]; executionAllowed: false }>(
+    `/api/vibe/research-replays?limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`,
+    { headers: { 'x-research-ingest-token': token } }
   );

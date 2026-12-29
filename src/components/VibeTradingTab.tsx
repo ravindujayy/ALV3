@@ -11,11 +11,12 @@ import { EquityLineChart } from './vibe/VibeCharts';
 import { VibeDiscoverySection } from './vibe/VibeDiscoverySection';
 import { VibePaperSection } from './vibe/VibePaperSection';
 import { VibePerformanceSection } from './vibe/VibePerformanceSection';
+import { VibeFrameworkLabSection } from './vibe/VibeFrameworkLabSection';
 import { VibePortfolioSection } from './vibe/VibePortfolioSection';
 import { VibeResearchSection } from './vibe/VibeResearchSection';
 import { VibeSettingsSection } from './vibe/VibeSettingsSection';
 
-type VibeSection = 'overview' | 'discovery' | 'research' | 'paper' | 'portfolio' | 'performance' | 'settings';
+type VibeSection = 'overview' | 'discovery' | 'research' | 'frameworks' | 'paper' | 'portfolio' | 'performance' | 'settings';
 
 interface VibeTradingTabProps {
   vibeState: VibePaperState | null;
@@ -27,7 +28,8 @@ interface VibeTradingTabProps {
 const SECTIONS: Array<{ id: VibeSection; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'discovery', label: 'Alpha Discovery' },
-  { id: 'research', label: 'AI Research' },
+  { id: 'research', label: 'Strategy Research' },
+  { id: 'frameworks', label: 'Framework Lab' },
   { id: 'paper', label: 'PAPER Trading' },
   { id: 'portfolio', label: 'Portfolio' },
   { id: 'performance', label: 'Performance' },
@@ -70,7 +72,7 @@ export function VibeTradingTab({
     <div className="space-y-6">
       <PageHeader
         title="Vibe-Trading"
-        subtitle="Independent AI quant bot powered by the official HKUDS/Vibe-Trading repository (v0.1.21), real market data, and isolated PAPER execution."
+        subtitle="ALV3 research and strategy engine: multi-source research, reproducible validation, forward-shadow evidence, and one isolated Vibe PAPER execution pipeline."
         actions={
           <button
             type="button"
@@ -229,7 +231,15 @@ export function VibeTradingTab({
                   onClick={() => setSection('research')}
                   className="text-xs text-[#afddff] hover:underline font-medium"
                 >
-                  Open AI Research
+                  Strategy Research
+                </button>
+                <span className="text-slate-600" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setSection('frameworks')}
+                  className="text-xs text-[#afddff] hover:underline font-medium"
+                >
+                  Framework Lab
                 </button>
                 <span className="text-slate-600" aria-hidden="true">·</span>
                 <button
@@ -264,6 +274,8 @@ export function VibeTradingTab({
           onUpdateVibeState={onUpdateVibeState}
         />
       )}
+
+      {section === 'frameworks' && <VibeFrameworkLabSection />}
 
       {section === 'paper' && (
         <VibePaperSection vibeState={vibeState} onUpdateVibeState={onUpdateVibeState} />

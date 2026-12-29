@@ -33,6 +33,9 @@ jobs:
       - name: Research replay readiness tests
         run: bun test tests/researchReplayReadiness.test.ts
 
+      - name: Native research replay engine tests
+        run: bun test tests/researchReplayEngine.test.ts
+
       - name: Monte Carlo risk diagnostics tests
         run: bun test tests/monteCarloRisk.test.ts
 

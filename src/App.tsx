@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ethers } from 'ethers';
 import {
   AlertOctagon,
+  Activity,
   DatabaseBackup,
   History,
   Layers,
@@ -33,6 +34,7 @@ import { DualPaperTab } from './components/DualPaperTab';
 import { DualPortfolioRiskTab } from './components/DualPortfolioRiskTab';
 import { DualTradeHistoryTab } from './components/DualTradeHistoryTab';
 import { GlobalBanner } from './components/GlobalBanner';
+import { GrokArenaTab } from './components/GrokArenaTab';
 import { PaperStats, PaperTab } from './components/PaperTab';
 import { ScannerTab } from './components/ScannerTab';
 import { SettingsTab } from './components/SettingsTab';
@@ -205,6 +207,7 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'arbitrage', label: 'Arbitrage Trading', icon: Radar },
   { id: 'vibe-trading', label: 'Vibe-Trading', icon: Layers },
+  { id: 'grok-arena', label: 'Grok Arena', icon: Activity },
   { id: 'paper-trading', label: 'PAPER Trading', icon: Wallet },
   { id: 'live-trading', label: 'LIVE Trading', icon: ShieldAlert },
   { id: 'portfolio-risk', label: 'Portfolio & Risk', icon: ShieldCheck },
@@ -1973,6 +1976,8 @@ export default function App() {
                 onUpdateVibeStatus={setVibeStatus}
               />
             )}
+
+            {activeTab === 'grok-arena' && <GrokArenaTab />}
 
             {activeTab === 'paper-trading' && (
               <DualPaperTab

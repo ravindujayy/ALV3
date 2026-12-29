@@ -50,6 +50,7 @@ import { loadHoldoutRegistry } from './server/vibe/vibeHoldout.ts';
 import { VibePhase4Store } from './server/vibe/vibePhase4.ts';
 import { VibeForwardShadowStore } from './server/vibe/vibeForwardShadow.ts';
 import type { MarketInterval, StrategyStatus } from './src/aiTypes.ts';
+import { getGrokCachedData, getGrokStatus, syncGrokArena } from './server/grokArena.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -156,6 +157,21 @@ async function startServer() {
     return check.sanitizedUrl;
   });
   const vibePaperStore = new VibePaperStore();
+
+  // Grok Arena research is an isolated US-equities data module. It never touches crypto bot state.
+  app.get('/api/grok-arena/status', async (_req: Request, res: Response) => {
+    try { res.json(await getGrokStatus()); }
+    catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : String(err) }); }
+  });
+  app.get('/api/grok-arena/data', async (_req: Request, res: Response) => {
+    try { res.json(await getGrokCachedData()); }
+    catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : String(err) }); }
+  });
+  app.post('/api/grok-arena/sync', async (_req: Request, res: Response) => {
+    try { res.json(await syncGrokArena()); }
+    catch (err) { res.status(502).json({ error: err instanceof Error ? err.message : String(err) }); }
+  });
+
   const vibeDiscoveryStore = new VibeDiscoveryStore();
   const vibeResearchScheduler = new VibeResearchScheduler(vibeDiscoveryStore);
   const vibePhase4Store = new VibePhase4Store();

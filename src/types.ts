@@ -2,6 +2,7 @@ export type TabId =
   | 'overview'
   | 'arbitrage'
   | 'vibe-trading'
+  | 'grok-arena'
   | 'paper-trading'
   | 'live-trading'
   | 'portfolio-risk'

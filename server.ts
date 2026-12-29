@@ -2314,11 +2314,18 @@ async function startServer() {
 
   // Grok Bot PAPER scheduler: evaluate closed 4h candles and manage open positions.
   // The store itself gates automatic entries on status === 'running'.
+  // Keep the scheduler single-flight so a slow exchange request cannot overlap ticks.
+  let grokPaperTickInFlight = false;
   const grokPaperScheduler = setInterval(() => {
-    if (grokStore.getStatus().status !== 'running') return;
-    void grokStore.tick().catch((err) => {
-      console.error('[Grok PAPER] Scheduled tick failed:', err);
-    });
+    if (grokStore.getStatus().status !== 'running' || grokPaperTickInFlight) return;
+    grokPaperTickInFlight = true;
+    void grokStore.tick()
+      .catch((err) => {
+        console.error('[Grok PAPER] Scheduled tick failed:', err);
+      })
+      .finally(() => {
+        grokPaperTickInFlight = false;
+      });
   }, 60_000);
   grokPaperScheduler.unref();
 

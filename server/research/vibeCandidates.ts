@@ -596,4 +596,58 @@ export const VIBE_CANDIDATES: StrategyCandidateDef[] = [
     },
   },
 
+
+  {
+    id: 'adaptive_donchian_ema200_breakout',
+    engine: 'vibe',
+    name: 'Adaptive D — EMA200 + 24-Bar Breakout',
+    version: '1.0.0-research',
+    isBaseline: false,
+    summary: 'Long-only trend continuation: EMA20/50/200 alignment, rising EMA50, confirmed 24-bar closing breakout, rising ADX, relative-volume and RSI strength. Wider ATR risk and trailing runner target.',
+    defaultRisk: {
+      riskPerTradePct: 0.5,
+      dailyLossLimitPct: 2,
+      maxPositionPct: 20,
+      maxConsecutiveLossesPause: 3,
+      cooldownBarsAfterLoss: 3,
+      partialExitEnabled: false,
+      trailingStopEnabled: true,
+      atrTrailMult: 2.8,
+      maxHoldBars: 96,
+    },
+    evaluate: (candles, frame, i, btcBias) => {
+      if (i < 220) return null;
+      const c = candles[i];
+      const prev = candles[i - 1];
+      const priorHigh = frame.priorHigh24[i];
+      const priorHighPrev = frame.priorHigh24[i - 1];
+      const e20 = frame.ema20[i];
+      const e50 = frame.ema50[i];
+      const e50Prev8 = frame.ema50[i - 8];
+      const e200 = frame.ema200[i];
+      const adx = frame.adx14[i];
+      const adxPrev = frame.adx14[i - 2];
+      const rsi = frame.rsi14[i];
+      const atr = frame.atr14[i];
+      const relVol = frame.relVol[i] ?? 0;
+      if ([priorHigh, priorHighPrev, e20, e50, e50Prev8, e200, adx, adxPrev, rsi, atr].some(v => v === null) || atr === null || atr <= 0) return null;
+      if (btcBias === 'BEAR' || e20! <= e50! || e50! <= e50Prev8! || e50! <= e200! || c.close <= e200!) return null;
+      if (adx! < 22 || adx! <= adxPrev! || relVol < 1.1 || rsi! < 54 || rsi! > 72) return null;
+      const atrPct = (atr / c.close) * 100;
+      if (atrPct < 0.25 || atrPct > 4.5) return null;
+      const breakout = c.close > priorHigh! && prev.close <= priorHighPrev!;
+      if (!breakout || c.close <= c.open) return null;
+      const sl = clampPct((atr * 2.2 / c.close) * 100, 0.6, 9.0);
+      const tp = clampPct(sl * 3.2, 2.0, 28.0);
+      return {
+        setupId: 'ema200_donchian_breakout_long',
+        side: 'LONG',
+        regime: frame.regimes[i],
+        stopLossPct: sl,
+        takeProfitPct: tp,
+        entryReason: `EMA20/50/200 bullish alignment; confirmed 24-bar breakout with rising ADX ${adx!.toFixed(1)}, RSI ${rsi!.toFixed(1)} and relative volume ${relVol.toFixed(2)}x.`,
+        invalidation: 'Close below the ATR stop or sustained loss of EMA50 trend structure.',
+      };
+    },
+  },
 ];

@@ -1611,9 +1611,9 @@ async function startServer() {
 
   app.post('/api/grok/backtest', async (req: Request, res: Response) => {
     try {
-      const strategyId = String(req.body?.strategyId ?? 'grok_trend_momentum') as GrokExecutableStrategyId;
+      const strategyId = String(req.body?.strategyId ?? 'grok_atr_ema200') as GrokExecutableStrategyId;
       const symbol = String(req.body?.symbol ?? 'BTCUSDT');
-      const interval = (String(req.body?.interval ?? '1h') as MarketInterval);
+      const interval = (String(req.body?.interval ?? '4h') as MarketInterval);
       const allowedIntervals: MarketInterval[] = ['1m', '3m', '5m', '15m', '1h', '4h', '1d'];
       if (!allowedIntervals.includes(interval)) {
         res.status(400).json({ error: `Unsupported interval: ${interval}` });

@@ -241,8 +241,9 @@ export function computeGrokSignals(
 
   if (strategyId === 'grok_atr_ema200') {
     const params: AtrChannelParams = {
-      label: 'ATR Channel Breakdown + EMA200', atrPeriod: 14, atrBasePeriod: 30,
-      atrExpansionMult: 1.05, channelPeriod: 20, entryConfirm: 'CLOSE_BREAK',
+      label: 'ATR Channel + EMA200 Quality Trend',
+      atrPeriod: 14, atrBasePeriod: 30,
+      atrExpansionMult: 1.03, channelPeriod: 20, entryConfirm: 'CLOSE_BREAK',
       stopLossPct: 2.5, takeProfitPct: 5, trailingAtrMult: 0, maxHoldBars: 48,
       sizingMode: 'RISK_PCT', positionPct: 20, riskPerTradePct: 0.5,
       trendFilter: 'EMA200', volFilter: 'EXPANSION_105', allowLong: true, allowShort: true,
@@ -252,13 +253,26 @@ export function computeGrokSignals(
     const ema20 = computeEMA(closes, 20);
     const ema50 = computeEMA(closes, 50);
     const ema200 = computeEMA(closes, 200);
+    const adx = computeADX(candles, 14);
+    const atr = computeATR(candles, 14);
     return channelSignals.map((signal, i) => {
       const slopeLookback = 10;
-      if (!signal || i < slopeLookback || ema20[i] === null || ema50[i] === null || ema200[i] === null || ema200[i - slopeLookback] === null || adx.adx[i] === null || atr[i] === null) return null;\n      if (adx.adx[i]! < 22) return null;
+      if (!signal || i < slopeLookback || ema20[i] === null || ema50[i] === null ||
+          ema200[i] === null || ema200[i - slopeLookback] === null ||
+          adx.adx[i] === null || atr[i] === null) return null;
+      // Lower ADX threshold increases opportunity count while retaining a minimum trend-strength gate.
+      if (adx.adx[i]! < 18) return null;
       const ema200Rising = ema200[i]! > ema200[i - slopeLookback]!;
       const ema200Falling = ema200[i]! < ema200[i - slopeLookback]!;
-      if (signal === 'LONG' && !(ema20[i]! > ema50[i]! && ema50[i]! > ema200[i]! && closes[i] > ema200[i]! && ema200Rising)) return null;
-      if (signal === 'SHORT' && !(ema20[i]! < ema50[i]! && ema50[i]! < ema200[i]! && closes[i] < ema200[i]! && ema200Falling)) return null;
+      const priorHigh = Math.max(...candles.slice(i - 20, i).map((bar) => bar.high));
+      const priorLow = Math.min(...candles.slice(i - 20, i).map((bar) => bar.low));
+      const breakoutBuffer = atr[i]! * 0.05;
+      if (signal === 'LONG' &&
+          !(closes[i] > ema200[i]! && ema20[i]! > ema50[i]! && ema200Rising &&
+            adx.plusDi14[i]! > adx.minusDi14[i]! && closes[i] >= priorHigh + breakoutBuffer)) return null;
+      if (signal === 'SHORT' &&
+          !(closes[i] < ema200[i]! && ema20[i]! < ema50[i]! && ema200Falling &&
+            adx.minusDi14[i]! > adx.plusDi14[i]! && closes[i] <= priorLow - breakoutBuffer)) return null;
       return signal;
     });
   }

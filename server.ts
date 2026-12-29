@@ -1244,6 +1244,19 @@ async function startServer() {
     res.json({ ok: true, count: researchProposalStore.count, proposals: researchProposalStore.list(rawLimit), executionAllowed: false });
   });
 
+  app.get('/api/vibe/research-replays', (req: Request, res: Response) => {
+    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
+      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
+      return;
+    }
+    if (!hasResearchAdapterToken(req)) {
+      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
+      return;
+    }
+    const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 50;
+    res.json({ ok: true, count: researchReplayStore.count, replays: researchReplayStore.list(rawLimit), executionAllowed: false });
+  });
+
   app.post('/api/vibe/research-proposals', (req: Request, res: Response) => {
     if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
       res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });

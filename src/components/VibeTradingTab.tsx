@@ -11,11 +11,12 @@ import { EquityLineChart } from './vibe/VibeCharts';
 import { VibeDiscoverySection } from './vibe/VibeDiscoverySection';
 import { VibePaperSection } from './vibe/VibePaperSection';
 import { VibePerformanceSection } from './vibe/VibePerformanceSection';
+import { VibeFrameworkLabSection } from './vibe/VibeFrameworkLabSection';
 import { VibePortfolioSection } from './vibe/VibePortfolioSection';
 import { VibeResearchSection } from './vibe/VibeResearchSection';
 import { VibeSettingsSection } from './vibe/VibeSettingsSection';
 
-type VibeSection = 'overview' | 'discovery' | 'research' | 'paper' | 'portfolio' | 'performance' | 'settings';
+type VibeSection = 'overview' | 'discovery' | 'research' | 'frameworks' | 'paper' | 'portfolio' | 'performance' | 'settings';
 
 interface VibeTradingTabProps {
   vibeState: VibePaperState | null;
@@ -27,7 +28,8 @@ interface VibeTradingTabProps {
 const SECTIONS: Array<{ id: VibeSection; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'discovery', label: 'Alpha Discovery' },
-  { id: 'research', label: 'AI Research' },
+  { id: 'research', label: 'Strategy Research' },
+  { id: 'frameworks', label: 'Framework Lab' },
   { id: 'paper', label: 'PAPER Trading' },
   { id: 'portfolio', label: 'Portfolio' },
   { id: 'performance', label: 'Performance' },
@@ -264,6 +266,8 @@ export function VibeTradingTab({
           onUpdateVibeState={onUpdateVibeState}
         />
       )}
+
+      {section === 'frameworks' && <VibeFrameworkLabSection />}
 
       {section === 'paper' && (
         <VibePaperSection vibeState={vibeState} onUpdateVibeState={onUpdateVibeState} />

@@ -78,6 +78,15 @@ test('native adapter rejects altered config manifests and silent strategy normal
   assert.throws(() => runNativeResearchReplay({ proposal: invalid, candles: makeCandles(), dataSource: 'binance', datasetUpdatedAt: NOW, now: NOW }), /normalization/);
 });
 
+test('native spot adapter refuses short proposals and BOTH-side configurations', () => {
+  const shortProposal = makeProposal({ direction: 'SHORT' });
+  assert.throws(() => runNativeResearchReplay({ proposal: shortProposal, candles: makeCandles(), dataSource: 'binance', datasetUpdatedAt: NOW, now: NOW }), /long-only/);
+  const bothConfig = { ...strategyConfig, direction: 'BOTH', entryShort: strategyConfig.entryLong };
+  const bothManifest = { ...manifest, strategyConfig: bothConfig };
+  const bothProposal = makeProposal({ configManifest: bothManifest, configHash: hashResearchConfigManifest(bothManifest) });
+  assert.throws(() => runNativeResearchReplay({ proposal: bothProposal, candles: makeCandles(), dataSource: 'binance', datasetUpdatedAt: NOW, now: NOW }), /LONG-only/);
+});
+
 test('native adapter rejects perpetual proposals until funding and borrow replay are independently supported', () => {
   const perpConfig = { ...strategyConfig, marketType: 'perp' };
   const perpManifest = { ...manifest, strategyConfig: perpConfig };

@@ -55,6 +55,7 @@ import { ResearchProposalStore } from './server/integrations/researchProposalSto
 import { assessResearchReplayReadiness } from './server/integrations/researchReplayReadiness.ts';
 import { nativeResearchAdapterKey, runNativeResearchReplay } from './server/integrations/researchReplayEngine.ts';
 import { ResearchReplayStore } from './server/integrations/researchReplayStore.ts';
+import { isResearchAdapterAuthorized } from './server/integrations/researchAdapterAuth.ts';
 import type { ExchangeSource, MarketInterval, StrategyStatus } from './src/aiTypes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -80,12 +81,10 @@ const VALID_STRAT_STATUSES = new Set<StrategyStatus>([
 ]);
 
 function hasResearchAdapterToken(req: Request): boolean {
-  const expected = process.env.RESEARCH_ADAPTER_INGEST_TOKEN || '';
-  const supplied = req.get('x-research-ingest-token') || '';
-  if (!expected || !supplied) return false;
-  const expectedBytes = Buffer.from(expected, 'utf8');
-  const suppliedBytes = Buffer.from(supplied, 'utf8');
-  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+  return isResearchAdapterAuthorized(
+    process.env.RESEARCH_ADAPTER_INGEST_TOKEN,
+    req.get('x-research-ingest-token'),
+  );
 }
 
 function parseInterval(raw: unknown): MarketInterval {

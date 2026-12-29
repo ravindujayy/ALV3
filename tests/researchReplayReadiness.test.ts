@@ -38,6 +38,19 @@ describe('research replay readiness safeguards', () => {
     if (!bad.ok) assert.equal(bad.code, 'INVALID_HASH');
   });
 
+  it('rechecks the stored manifest hash instead of trusting manifest presence', () => {
+    const original = proposal();
+    const tampered = { ...original, configManifest: { changedAfterIntake: true } };
+    const result = assessResearchReplayReadiness({
+      proposal: tampered,
+      registeredAdapters: [{ source: 'tradingagents', strategyId: 'momentum-breakout', strategyVersion: 'v1' }],
+      candles: candles(), now: NOW,
+    });
+    assert.equal(result.configHashVerified, false);
+    assert.equal(result.reproducible, false);
+    assert.ok(result.reasons.some((reason) => reason.includes('SHA-256')));
+  });
+
   it('marks proposal NOT_REPRODUCIBLE when no local strategy mapping exists', () => {
     const result = assessResearchReplayReadiness({ proposal: proposal() });
     assert.equal(result.status, 'NOT_REPRODUCIBLE');

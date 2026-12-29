@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import researchRoutes from './server/integrations/researchRoutes.ts';
 import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -149,6 +150,7 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '256kb' }));
+  app.use(researchRoutes);
 
   // Independent dual-bot instances & isolated optional LIVE control plane
   const arbPaperBot = new LocalPaperBot(() => {

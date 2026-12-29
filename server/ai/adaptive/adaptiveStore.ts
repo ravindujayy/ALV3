@@ -20,7 +20,7 @@ import type {
 import { buildIndicatorSeries, computeATR } from '../indicators.ts';
 import { fetchMarketKlines, fetchMarketTicker, INTERVAL_MS, normalizeSymbol } from '../marketData.ts';
 import { computeRoundTripCostPct } from './costGate.ts';
-import { cloneConfig, createDefaultAdaptiveConfig } from './defaults.ts';
+import { cloneConfig, createDefaultAdaptiveConfig, sanitizeAdaptiveRiskConfig } from './defaults.ts';
 import { AdaptiveDiscoveryManager } from './discovery.ts';
 import {
   buildAdaptiveRegimeBreakdown,
@@ -34,6 +34,14 @@ import { evaluateAllSpecialists } from './specialists.ts';
 import { runAdaptiveValidation, runMultiAssetResearch } from './validator.ts';
 
 const STATE_FILE = path.resolve(process.cwd(), 'data', 'adaptive-ai-state.json');
+
+export function shouldPauseOnTotalDataFailure(monitoredSymbolCount: number, failedSymbolCount: number): boolean {
+  return Number.isInteger(monitoredSymbolCount) && monitoredSymbolCount > 0 && Number.isInteger(failedSymbolCount) && failedSymbolCount >= monitoredSymbolCount;
+}
+
+export function hasExecutedAdaptiveIntent(key: string, executedKeys: readonly string[], openPositions: readonly { idempotencyKey?: string }[]): boolean {
+  return executedKeys.includes(key) || openPositions.some((position) => position.idempotencyKey === key);
+}
 
 interface PersistedAdaptiveState {
   startingCapitalUsd: number;
@@ -128,11 +136,11 @@ export class AdaptiveAiStore {
           ...base,
           ...parsed,
           activeConfig: parsed.activeConfig
-            ? { ...base.activeConfig, ...parsed.activeConfig }
+            ? { ...base.activeConfig, ...parsed.activeConfig, risk: sanitizeAdaptiveRiskConfig(parsed.activeConfig.risk, base.activeConfig.risk) }
             : base.activeConfig,
           configVersions:
             Array.isArray(parsed.configVersions) && parsed.configVersions.length > 0
-              ? parsed.configVersions
+              ? parsed.configVersions.map((config) => ({ ...config, risk: sanitizeAdaptiveRiskConfig(config.risk, base.activeConfig.risk) }))
               : base.configVersions,
           runtime: {
             ...base.runtime,
@@ -320,7 +328,7 @@ export class AdaptiveAiStore {
     const prev = this.state.activeConfig;
     const next = cloneConfig(cfg);
     // NEVER allow online adaptation or candidate import to silently loosen hard risk limits
-    next.risk = cloneConfig(prev).risk;
+    next.risk = sanitizeAdaptiveRiskConfig(prev.risk, createDefaultAdaptiveConfig().risk);
     next.version = prev.version + 1;
     next.createdAt = new Date().toISOString();
     this.state.activeConfig = next;
@@ -335,6 +343,7 @@ export class AdaptiveAiStore {
     const found = this.state.configVersions.find((v) => v.version === version);
     if (!found) throw new Error(`Config version v${version} not found.`);
     const restored = cloneConfig(found);
+    restored.risk = sanitizeAdaptiveRiskConfig(restored.risk, this.state.activeConfig.risk);
     restored.version = this.state.activeConfig.version + 1;
     restored.createdAt = new Date().toISOString();
     this.state.activeConfig = restored;
@@ -514,7 +523,7 @@ export class AdaptiveAiStore {
     if (decision.finalSignal === 'FLAT' || !decision.selectedSpecialist) return null;
 
     const idempotencyKey = `${symbol}:${interval}:${barCloseTime}:${decision.finalSignal}`;
-    if (this.state.executedIdempotencyKeys.includes(idempotencyKey)) {
+    if (hasExecutedAdaptiveIntent(idempotencyKey, this.state.executedIdempotencyKeys, this.state.positions)) {
       return null; // Duplicate order prevented deterministically
     }
 
@@ -777,11 +786,18 @@ export class AdaptiveAiStore {
         }
       }
 
+      if (shouldPauseOnTotalDataFailure(this.state.runtime.symbols.length, evalErrors.length)) {
+        this.state.runtime.emergencyPaused = true;
+        this.state.runtime.pauseReason = `Market data unavailable for all ${this.state.runtime.symbols.length} monitored symbols; entries paused pending manual recovery. First error: ${evalErrors[0]}`;
+        this.logEvent('CIRCUIT_BREAKER', this.state.runtime.pauseReason);
+      }
+
       this.state.runtime.lastTickAt = Date.now();
       this.state.runtime.cyclesCompleted += 1;
       this.state.runtime.lastError = evalErrors.length > 0 ? evalErrors[0] : null;
-      this.state.runtime.lastTickStatus =
-        actions.length > 0
+      this.state.runtime.lastTickStatus = this.state.runtime.emergencyPaused && this.state.runtime.pauseReason
+        ? `Paused: ${this.state.runtime.pauseReason}`
+        : actions.length > 0
           ? actions[0]
           : `Evaluated ${evaluated} assets (${interval}) — regimes & signals updated (PAPER mode).`;
       this.saveState();

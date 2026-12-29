@@ -1,4 +1,5 @@
 import type { BacktestResult, MarketInterval, OhlcvCandle } from '../../src/aiTypes.ts';
+import { runMonteCarloRisk, type MonteCarloRiskReport } from '../ai/monteCarloRisk.ts';
 import { computeExtraAlphaSeries, EXTRA_COMPUTABLE_ALPHAS } from './vibeExtraAlphas.ts';
 import { computeExtraAlphaSeries2, EXTRA_COMPUTABLE_ALPHAS_2 } from './vibeExtraAlphas2.ts';
 
@@ -140,6 +141,7 @@ export interface FullValidationReport {
   barsPerYear: number;
   generatedAt: string;
   monteCarlo: MonteCarloReport | ValidationError;
+  bootstrapRisk: MonteCarloRiskReport | ValidationError;
   bootstrapSharpe: BootstrapReport | ValidationError;
   walkForward: WalkForwardReport | ValidationError;
 }
@@ -397,6 +399,20 @@ export function validateBacktestResult(
   const bpy = barsPerYearForInterval(result.interval);
   const initCap = result.metrics.startingBalanceUsd;
   const seed = options?.seed ?? 42;
+  const bootstrapRisk = (() => {
+    try {
+      return runMonteCarloRisk({
+        tradePnlsUsd: result.trades.map((trade) => trade.netPnlUsd),
+        startingEquity: initCap,
+        simulations: options?.nSimulations ?? 2_000,
+        tradesPerSimulation: result.trades.length,
+        drawdownThresholdPct: 0.2,
+        seed,
+      });
+    } catch (error) {
+      return { ok: false as const, error: error instanceof Error ? error.message : 'Bootstrap drawdown analysis failed.' };
+    }
+  })();
   return {
     sourceParity: 'vendor/vibe-trading/agent/backtest/validation.py',
     barsPerYear: bpy,
@@ -408,6 +424,7 @@ export function validateBacktestResult(
       seed,
       bpy
     ),
+    bootstrapRisk,
     bootstrapSharpe: bootstrapSharpeCi(
       result.equityCurve.map((p) => p.equityUsd),
       initCap,

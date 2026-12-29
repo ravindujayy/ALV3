@@ -1,21 +1,23 @@
 export interface MonteCarloRiskInput {
-  /** Net per-trade returns as decimal fractions: 0.02 = +2%, -0.01 = -1%. */
-  tradeReturns: number[];
-  startingEquity?: number;
+  /** Net realised PnL per completed trade, in account currency (after costs). */
+  tradePnlsUsd: number[];
+  startingEquity: number;
   simulations?: number;
   tradesPerSimulation?: number;
-  ruinDrawdownPct?: number;
+  /** Decimal fraction: 0.2 means a 20% peak-to-trough drawdown threshold. */
+  drawdownThresholdPct?: number;
   seed?: number;
 }
 
 export interface MonteCarloRiskReport {
+  ok: true;
   method: 'bootstrap-with-replacement';
   simulations: number;
   tradesPerSimulation: number;
   startingEquity: number;
-  ruinDrawdownPct: number;
+  drawdownThresholdPct: number;
   probabilityOfLossPct: number;
-  probabilityOfRuinPct: number;
+  probabilityOfDrawdownBreachPct: number;
   endingEquity: { p5: number; median: number; p95: number };
   totalReturnPct: { p5: number; median: number; p95: number };
   maxDrawdownPct: { p50: number; p90: number; p95: number };
@@ -44,23 +46,25 @@ function makeRandom(seed: number): () => number {
 }
 
 /**
- * Estimates path risk by resampling observed net trade returns with replacement.
- * This is a diagnostic, not a forecast: it assumes the supplied trade sample is
- * representative and does not model changing regimes or serial dependence.
+ * Resamples observed net dollar PnL with replacement and applies each sampled
+ * trade additively to equity. This preserves the backtest's account-currency
+ * PnL model instead of compounding per-trade returns on an invented notional.
+ *
+ * Diagnostic only: it assumes the observed trade sample is representative and
+ * does not model serial dependence, changing regimes, market impact, or liquidity.
  */
 export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskReport {
-  const returns = input.tradeReturns;
-  if (!Array.isArray(returns) || returns.length < 2) {
-    throw new Error('At least two observed trade returns are required.');
+  const pnls = input.tradePnlsUsd;
+  if (!Array.isArray(pnls) || pnls.length < 2) {
+    throw new Error('At least two observed net trade PnLs are required.');
   }
-  if (returns.some((value) => !Number.isFinite(value) || value <= -1)) {
-    throw new Error('Trade returns must be finite decimal fractions greater than -1.');
+  if (pnls.some((value) => !Number.isFinite(value))) {
+    throw new Error('Trade PnLs must all be finite numbers.');
   }
-
-  const startingEquity = input.startingEquity ?? 10_000;
+  const startingEquity = input.startingEquity;
   const simulations = input.simulations ?? 2_000;
-  const tradesPerSimulation = input.tradesPerSimulation ?? returns.length;
-  const ruinDrawdownPct = input.ruinDrawdownPct ?? 0.5;
+  const tradesPerSimulation = input.tradesPerSimulation ?? pnls.length;
+  const drawdownThresholdPct = input.drawdownThresholdPct ?? 0.2;
   const seed = Math.trunc(input.seed ?? 42) >>> 0;
 
   if (!Number.isFinite(startingEquity) || startingEquity <= 0) {
@@ -72,15 +76,15 @@ export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskRep
   if (!Number.isInteger(tradesPerSimulation) || tradesPerSimulation < 2 || tradesPerSimulation > 10_000) {
     throw new Error('Trades per simulation must be an integer between 2 and 10,000.');
   }
-  if (!Number.isFinite(ruinDrawdownPct) || ruinDrawdownPct <= 0 || ruinDrawdownPct >= 1) {
-    throw new Error('Ruin drawdown must be greater than 0 and less than 1.');
+  if (!Number.isFinite(drawdownThresholdPct) || drawdownThresholdPct <= 0 || drawdownThresholdPct >= 1) {
+    throw new Error('Drawdown threshold must be greater than 0 and less than 1.');
   }
 
   const random = makeRandom(seed);
   const endingEquities: number[] = [];
   const drawdowns: number[] = [];
   let lossCount = 0;
-  let ruinCount = 0;
+  let drawdownBreachCount = 0;
 
   for (let run = 0; run < simulations; run += 1) {
     let equity = startingEquity;
@@ -88,40 +92,42 @@ export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskRep
     let maxDrawdown = 0;
 
     for (let trade = 0; trade < tradesPerSimulation; trade += 1) {
-      const sampledReturn = returns[Math.floor(random() * returns.length)];
-      equity *= 1 + sampledReturn;
+      equity += pnls[Math.floor(random() * pnls.length)];
       if (equity > peak) peak = equity;
-      const drawdown = peak > 0 ? (peak - equity) / peak : 1;
+      const drawdown = peak > 0 ? Math.max(0, (peak - equity) / peak) : 1;
       if (drawdown > maxDrawdown) maxDrawdown = drawdown;
+      // Treat account insolvency as an absorbing state for the remainder of this path.
+      if (equity <= 0) {
+        equity = 0;
+        maxDrawdown = 1;
+        break;
+      }
     }
 
     endingEquities.push(equity);
     drawdowns.push(maxDrawdown);
     if (equity < startingEquity) lossCount += 1;
-    if (maxDrawdown >= ruinDrawdownPct) ruinCount += 1;
+    if (maxDrawdown >= drawdownThresholdPct) drawdownBreachCount += 1;
   }
 
   endingEquities.sort((a, b) => a - b);
   drawdowns.sort((a, b) => a - b);
-  const toReturnPct = (equity: number) => ((equity / startingEquity) - 1) * 100;
   const p5 = percentile(endingEquities, 0.05);
   const median = percentile(endingEquities, 0.5);
   const p95 = percentile(endingEquities, 0.95);
+  const toReturnPct = (equity: number) => ((equity / startingEquity) - 1) * 100;
 
   return {
+    ok: true,
     method: 'bootstrap-with-replacement',
     simulations,
     tradesPerSimulation,
     startingEquity,
-    ruinDrawdownPct,
+    drawdownThresholdPct,
     probabilityOfLossPct: (lossCount / simulations) * 100,
-    probabilityOfRuinPct: (ruinCount / simulations) * 100,
+    probabilityOfDrawdownBreachPct: (drawdownBreachCount / simulations) * 100,
     endingEquity: { p5, median, p95 },
-    totalReturnPct: {
-      p5: toReturnPct(p5),
-      median: toReturnPct(median),
-      p95: toReturnPct(p95),
-    },
+    totalReturnPct: { p5: toReturnPct(p5), median: toReturnPct(median), p95: toReturnPct(p95) },
     maxDrawdownPct: {
       p50: percentile(drawdowns, 0.5) * 100,
       p90: percentile(drawdowns, 0.9) * 100,

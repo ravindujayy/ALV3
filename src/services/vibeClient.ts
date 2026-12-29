@@ -276,11 +276,27 @@ export interface ValidationError {
   error: string;
 }
 
+export interface MonteCarloRiskReport {
+  ok: true;
+  method: 'bootstrap-with-replacement';
+  simulations: number;
+  tradesPerSimulation: number;
+  startingEquity: number;
+  drawdownThresholdPct: number;
+  probabilityOfLossPct: number;
+  probabilityOfDrawdownBreachPct: number;
+  endingEquity: { p5: number; median: number; p95: number };
+  totalReturnPct: { p5: number; median: number; p95: number };
+  maxDrawdownPct: { p50: number; p90: number; p95: number };
+  seed: number;
+}
+
 export interface FullValidationReport {
   sourceParity: string;
   barsPerYear: number;
   generatedAt: string;
   monteCarlo: MonteCarloReport | ValidationError;
+  bootstrapRisk: MonteCarloRiskReport | ValidationError;
   bootstrapSharpe: BootstrapReport | ValidationError;
   walkForward: WalkForwardReport | ValidationError;
 }

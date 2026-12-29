@@ -66,13 +66,11 @@ interface ActiveTrade {
   initialStopPrice: number;
   stopPrice: number;
   oneR: number;
-  quantity: number;
   remainingQty: number;
   initialQty: number;
   entryCostUsd: number;
   grossRealizedUsd: number;
   exitCostsUsd: number;
-  exitNotionalUsd: number;
   exitValueUsd: number;
   partialAtOneR: boolean;
   highestClose: number;
@@ -154,11 +152,9 @@ export function runBtcTrendPullbackV2Backtest(
     const costs = qty * price * oneWayCostRate;
     active.grossRealizedUsd += gross;
     active.exitCostsUsd += costs;
-    active.exitNotionalUsd += qty * active.entryPrice;
     active.exitValueUsd += qty * price;
     active.remainingQty = Math.max(0, active.remainingQty - qty);
     totalCostsUsd += costs;
-    return timestamp;
   };
 
   const finalizeTrade = (
@@ -225,12 +221,6 @@ export function runBtcTrendPullbackV2Backtest(
           }
         }
 
-        if (active && !active.partialAtOneR && bar.close >= active.entryPrice + 1.5 * active.oneR) {
-          // A candle close beyond 1.5R implies the 1R partial was crossed;
-          // the high-based partial branch above should already have handled it.
-          active.partialAtOneR = true;
-        }
-
         if (active && active.partialAtOneR) {
           // Trailing stop is updated only after this candle has completed,
           // so the new stop cannot be hit by an earlier low in the same bar.
@@ -272,13 +262,11 @@ export function runBtcTrendPullbackV2Backtest(
             initialStopPrice: entryPrice - stopDistance,
             stopPrice: entryPrice - stopDistance,
             oneR: stopDistance,
-            quantity: qty,
             remainingQty: qty,
             initialQty: qty,
             entryCostUsd: entryCost,
             grossRealizedUsd: 0,
             exitCostsUsd: 0,
-            exitNotionalUsd: 0,
             exitValueUsd: 0,
             partialAtOneR: false,
             highestClose: entryPrice,
@@ -317,13 +305,29 @@ export function runBtcTrendPullbackV2Backtest(
     group.push(trade);
     months.set(key, group);
   }
-  const monthly = [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, trades]) => ({
-    month,
-    trades: trades.length,
-    netPnlUsd: Number(trades.reduce((sum, t) => sum + t.netPnlUsd, 0).toFixed(4)),
-    returnOnStartingCapitalPct: Number((trades.reduce((sum, t) => sum + t.netPnlUsd, 0) / startingCapital * 100).toFixed(4)),
-    winRatePct: Number((trades.filter((t) => t.netPnlUsd > 0).length / trades.length * 100).toFixed(2)),
-  }));
+  const firstMonth = utcMonth(candles[0].openTime);
+  const lastMonth = utcMonth(candles[candles.length - 1].openTime);
+  const [firstYear, firstMonthNumber] = firstMonth.split('-').map(Number);
+  const [lastYear, lastMonthNumber] = lastMonth.split('-').map(Number);
+  const allMonths: string[] = [];
+  for (let year = firstYear, month = firstMonthNumber; year < lastYear || (year === lastYear && month <= lastMonthNumber);) {
+    allMonths.push(`${year}-${String(month).padStart(2, '0')}`);
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
+  }
+  const monthly = allMonths.map((month) => {
+    const trades = months.get(month) ?? [];
+    const net = trades.reduce((sum, t) => sum + t.netPnlUsd, 0);
+    return {
+      month,
+      trades: trades.length,
+      netPnlUsd: Number(net.toFixed(4)),
+      returnOnStartingCapitalPct: Number((net / startingCapital * 100).toFixed(4)),
+      winRatePct: trades.length > 0
+        ? Number((trades.filter((t) => t.netPnlUsd > 0).length / trades.length * 100).toFixed(2))
+        : 0,
+    };
+  });
 
   const netPnlUsd = equity - startingCapital;
   const warnings: string[] = [

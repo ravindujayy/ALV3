@@ -52,6 +52,7 @@ import { VibePhase4Store } from './server/vibe/vibePhase4.ts';
 import { VibeForwardShadowStore } from './server/vibe/vibeForwardShadow.ts';
 import { validateResearchProposal } from './server/integrations/researchProposal.ts';
 import { ResearchProposalStore } from './server/integrations/researchProposalStore.ts';
+import { assessResearchReplayReadiness } from './server/integrations/researchReplayReadiness.ts';
 import type { MarketInterval, StrategyStatus } from './src/aiTypes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1262,6 +1263,22 @@ async function startServer() {
     res.status(201).json({ ok: true, proposal: appended.proposal, total: appended.total, executionAllowed: false });
   });
 
+  app.get('/api/vibe/research-proposals/:id/replay-readiness', (req: Request, res: Response) => {
+    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
+      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
+      return;
+    }
+    if (!hasResearchAdapterToken(req)) {
+      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
+      return;
+    }
+    const proposal = researchProposalStore.get(req.params.id);
+    if (!proposal) { res.status(404).json({ ok: false, code: 'PROPOSAL_NOT_FOUND', executionAllowed: false }); return; }
+    // No external framework currently has an approved local strategy implementation mapping.
+    // Fail closed rather than translating a foreign strategy ID into invented ALV3 logic.
+    const readiness = assessResearchReplayReadiness({ proposal, registeredAdapters: [] });
+    res.json({ ok: true, proposalId: proposal.proposalId, readiness, executionAllowed: false });
+  });
   app.post('/api/vibe/research', async (req: Request, res: Response) => {
     try {
       const question = String(req.body?.question || '').trim();

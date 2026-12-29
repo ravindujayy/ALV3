@@ -888,13 +888,16 @@ export class GrokStore {
 
     for (const symbol of this.state.symbols) {
       try {
-        // Evaluate only completed 4-hour candles; never use the forming candle.
-        const rawCandles = await this.klineFetcher(symbol, '4h', 240);
+        // Strategy-specific candle interval; 200-DMA needs at least 200 completed daily bars.
+        const dailyMeanReversion = strategyId === 'grok_200dma_rsi10';
+        const signalInterval: MarketInterval = dailyMeanReversion ? '1d' : '4h';
+        const rawCandles = await this.klineFetcher(symbol, signalInterval, dailyMeanReversion ? 320 : 240);
         const candles = rawCandles.filter((c) => c.closed !== false);
-        if (candles.length < 60) continue;
+        if (candles.length < (dailyMeanReversion ? 220 : 60)) continue;
         const latest = candles[candles.length - 1];
         // Do not trade a stale cached candle after an exchange/data outage.
-        if (!Number.isFinite(latest.closeTime) || Date.now() - latest.closeTime > 4 * 60 * 60 * 1000) continue;
+        const staleAfterMs = dailyMeanReversion ? 24 * 60 * 60 * 1000 : 4 * 60 * 60 * 1000;
+        if (!Number.isFinite(latest.closeTime) || Date.now() - latest.closeTime > staleAfterMs) continue;
         const candleKey = Number(latest.openTime);
         if (!Number.isFinite(candleKey) || candleKey <= 0) continue;
         if ((this.state.lastAutoSignalCandleBySymbol[symbol] ?? 0) >= candleKey) continue;
@@ -908,7 +911,15 @@ export class GrokStore {
         this.persist();
         const signals = computeGrokSignals(strategyId, candles);
         const side = signals[signals.length - 1];
-        if (!side) continue;
+        const existing = this.state.positions.find((p) => p.symbol === symbol);
+        if (dailyMeanReversion && existing && existing.strategyId === strategyId) {
+          const heldDays = Math.floor((Date.now() - existing.openedAt) / (24 * 60 * 60 * 1000));
+          if (side === 'SHORT' || heldDays >= 10) {
+            await this.closePosition(existing.id);
+          }
+          continue;
+        }
+        if (!side || (dailyMeanReversion && side === 'SHORT')) continue;
 
         // Never stack or reverse an existing position in the same pair automatically.
         if (this.state.positions.some((p) => p.symbol === symbol)) continue;

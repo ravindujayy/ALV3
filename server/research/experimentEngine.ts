@@ -153,7 +153,7 @@ export interface ExperimentResult {
   };
   byRegime: Record<string, { trades: number; winRatePct: number; netPnlUsd: number; expectancyUsd: number }>;
   bySetup: Record<string, { trades: number; winRatePct: number; netPnlUsd: number; expectancyUsd: number }>;
-  monthlyReturns: Array<{ month: string; trades: number; netPnlUsd: number; returnPct: number }>;
+  monthlyReturns: Array<{ month: string; trades: number; netPnlUsd: number; startingEquityUsd: number; endingEquityUsd: number; returnPct: number }>;
   walkForward: Array<{
     window: number;
     startIso: string;
@@ -589,23 +589,45 @@ export function runStrategyExperiment(opts: {
     return map;
   };
 
-  // Monthly returns
-  const monthBuckets = new Map<string, { trades: number; net: number }>();
+  // Calendar-month returns use month-opening and month-ending marked-to-market equity.
+  // This correctly compounds returns and includes open-position P&L at each month end.
+  const monthTradeBuckets = new Map<string, { trades: number; net: number }>();
   for (const t of trades) {
-    const m = new Date(t.exitTime).toISOString().slice(0, 7);
-    const cur = monthBuckets.get(m) ?? { trades: 0, net: 0 };
-    cur.trades++;
-    cur.net += t.netPnlUsd;
-    monthBuckets.set(m, cur);
+    const month = new Date(t.exitTime).toISOString().slice(0, 7);
+    const bucket = monthTradeBuckets.get(month) ?? { trades: 0, net: 0 };
+    bucket.trades++;
+    bucket.net += t.netPnlUsd;
+    monthTradeBuckets.set(month, bucket);
   }
-  const monthlyReturns = [...monthBuckets.entries()]
+
+  const monthEquityBuckets = new Map<string, { start: number; end: number }>();
+  let previousEquity = startingCapital;
+  for (const point of equityCurve) {
+    const month = new Date(point.timestamp).toISOString().slice(0, 7);
+    const bucket = monthEquityBuckets.get(month);
+    if (!bucket) {
+      monthEquityBuckets.set(month, { start: previousEquity, end: point.equityUsd });
+    } else {
+      bucket.end = point.equityUsd;
+    }
+    previousEquity = point.equityUsd;
+  }
+
+  const monthlyReturns = [...monthEquityBuckets.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([month, v]) => ({
-      month,
-      trades: v.trades,
-      netPnlUsd: Number(v.net.toFixed(2)),
-      returnPct: Number(((v.net / startingCapital) * 100).toFixed(2)),
-    }));
+    .map(([month, equity]) => {
+      const realized = monthTradeBuckets.get(month) ?? { trades: 0, net: 0 };
+      return {
+        month,
+        trades: realized.trades,
+        netPnlUsd: Number(realized.net.toFixed(2)),
+        startingEquityUsd: Number(equity.start.toFixed(2)),
+        endingEquityUsd: Number(equity.end.toFixed(2)),
+        returnPct: equity.start > 0
+          ? Number((((equity.end - equity.start) / equity.start) * 100).toFixed(2))
+          : 0,
+      };
+    });
 
   const emaBase = runSimpleEmaCrossBaseline(closed, frame, oneWayCostRate, startingCapital);
   const bhPct = ((closed[closed.length - 1].close / closed[0].close) - 1) * 100;

@@ -96,9 +96,9 @@ export const GROK_RULE_CATALOG: GrokRuleDefinition[] = [
     category: 'HYPOTHESIS',
     executable: true,
     strategyId: 'grok_atr_ema200',
-    summary: 'Trades 20-bar channel breakouts only during EMA200-aligned trends, with ATR(14) volatility expansion confirmation. Uses a 2x ATR stop and 0.5% equity risk sizing in backtests.',
+    summary: 'Trades 20-bar channel breakouts only when EMA20 > EMA50 > EMA200 for longs (inverse for shorts), with ATR(14) volatility expansion. Uses a 2x ATR stop and 0.5% equity risk sizing in backtests.',
     evidenceNote: 'Uses the same causal ATR validation engine as Research Lab variant atr_ema200_trend. Historical validation is not a profitability guarantee.',
-    parameters: { channelPeriod: 20, atrPeriod: 14, atrBasePeriod: 30, emaTrend: 200, atrExpansion: 1.05, stopAtrMultiple: 2, riskPerTradePct: 0.5 },
+    parameters: { channelPeriod: 20, atrPeriod: 14, atrBasePeriod: 30, emaFast: 20, emaMedium: 50, emaTrend: 200, atrExpansion: 1.05, stopAtrMultiple: 2, riskPerTradePct: 0.5 },
     defaultStopLossPct: 2.5,
     defaultTakeProfitPct: 5.0,
   },
@@ -234,7 +234,16 @@ export function computeGrokSignals(
       sizingMode: 'RISK_PCT', positionPct: 20, riskPerTradePct: 0.5,
       trendFilter: 'EMA200', volFilter: 'EXPANSION_105', allowLong: true, allowShort: true,
     };
-    return computeAtrChannelSignals(candles, params);
+    const channelSignals = computeAtrChannelSignals(candles, params);
+    const closes = candles.map((c) => c.close);
+    const ema20 = computeEMA(closes, 20);
+    const ema50 = computeEMA(closes, 50);
+    return channelSignals.map((signal, i) => {
+      if (!signal || ema20[i] === null || ema50[i] === null) return null;
+      if (signal === 'LONG' && !(ema20[i]! > ema50[i]! && ema50[i]! > (computeEMA(closes, 200)[i] ?? Infinity))) return null;
+      if (signal === 'SHORT' && !(ema20[i]! < ema50[i]! && ema50[i]! < (computeEMA(closes, 200)[i] ?? -Infinity))) return null;
+      return signal;
+    });
   }
 
   if (strategyId === 'grok_atr_breakout') {

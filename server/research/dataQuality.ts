@@ -201,7 +201,7 @@ export async function fetchAndCacheResearchCandles(
   targetBars = 1500
 ): Promise<{ candles: OhlcvCandle[]; source: string; quality: DataQualityReport }> {
   const sym = symbol.toUpperCase();
-  const capped = Math.max(200, Math.min(5500, Math.round(targetBars)));
+  const capped = Math.max(200, Math.min(20_000, Math.round(targetBars)));
   const hosts = ['https://data-api.binance.vision', 'https://api.binance.com'];
 
   const collected: OhlcvCandle[] = [];

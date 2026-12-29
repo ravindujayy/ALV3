@@ -269,6 +269,7 @@ export function runStrategyExperiment(opts: {
   btcCandles?: OhlcvCandle[];
   riskOverride?: Partial<ExperimentRiskConfig>;
   startingCapitalUsd?: number;
+  startTimeMs?: number;
 }): ExperimentResult {
   const closed = opts.candles.filter((c) => c.closed !== false);
   if (closed.length < 160) {
@@ -433,6 +434,7 @@ export function runStrategyExperiment(opts: {
     const dailyLimitUsd = equity * (risk.dailyLossLimitPct / 100);
     const canEnter =
       !active &&
+      bar.openTime >= (opts.startTimeMs ?? 0) &&
       !haltedByMaxDd &&
       equity > 100 &&
       i < closed.length - 1 &&

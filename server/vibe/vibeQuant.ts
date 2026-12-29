@@ -142,6 +142,7 @@ export interface FullValidationReport {
   generatedAt: string;
   monteCarlo: MonteCarloReport | ValidationError;
   bootstrapRisk: MonteCarloRiskReport | ValidationError;
+  blockBootstrapRisk: MonteCarloRiskReport | ValidationError;
   bootstrapSharpe: BootstrapReport | ValidationError;
   walkForward: WalkForwardReport | ValidationError;
 }
@@ -399,10 +400,15 @@ export function validateBacktestResult(
   const bpy = barsPerYearForInterval(result.interval);
   const initCap = result.metrics.startingBalanceUsd;
   const seed = options?.seed ?? 42;
+  // Realised trade outcomes are resampled in exit-time order for block bootstrap.
+  const chronologicalTrades = [...result.trades].sort(
+    (a, b) => a.exitTime - b.exitTime || a.entryTime - b.entryTime
+  );
+  const observedTradePnls = chronologicalTrades.map((trade) => trade.netPnlUsd);
   const bootstrapRisk = (() => {
     try {
       return runMonteCarloRisk({
-        tradePnlsUsd: result.trades.map((trade) => trade.netPnlUsd),
+        tradePnlsUsd: observedTradePnls,
         startingEquity: initCap,
         simulations: options?.nSimulations ?? 2_000,
         tradesPerSimulation: result.trades.length,
@@ -411,6 +417,21 @@ export function validateBacktestResult(
       });
     } catch (error) {
       return { ok: false as const, error: error instanceof Error ? error.message : 'Bootstrap drawdown analysis failed.' };
+    }
+  })();
+  const blockBootstrapRisk = (() => {
+    try {
+      return runMonteCarloRisk({
+        tradePnlsUsd: observedTradePnls,
+        startingEquity: initCap,
+        simulations: options?.nSimulations ?? 2_000,
+        tradesPerSimulation: observedTradePnls.length,
+        drawdownThresholdPct: 0.2,
+        resamplingMethod: 'moving-block',
+        seed,
+      });
+    } catch (error) {
+      return { ok: false as const, error: error instanceof Error ? error.message : 'Moving-block drawdown analysis failed.' };
     }
   })();
   return {
@@ -425,6 +446,7 @@ export function validateBacktestResult(
       bpy
     ),
     bootstrapRisk,
+    blockBootstrapRisk,
     bootstrapSharpe: bootstrapSharpeCi(
       result.equityCurve.map((p) => p.equityUsd),
       initCap,

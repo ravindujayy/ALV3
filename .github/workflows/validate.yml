@@ -25,6 +25,9 @@ jobs:
       - name: Type-check
         run: bun run lint
 
+      - name: Research adapter authentication tests
+        run: bun test tests/researchAdapterAuth.test.ts
+
       - name: Research proposal validation tests
         run: bun test tests/researchProposal.test.ts
 

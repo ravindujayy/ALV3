@@ -6,6 +6,7 @@ export type GrokExecutableStrategyId =
   | 'grok_trend_momentum'
   | 'grok_rsi_pullback'
   | 'grok_atr_breakout'
+  | 'grok_atr_ema200'
   | 'grok_mean_reversion';
 
 export type GrokEngineStatus = 'running' | 'paused' | 'stopped' | 'emergency_stopped';

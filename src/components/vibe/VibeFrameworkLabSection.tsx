@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, ArrowDownToLine, ExternalLink, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Activity, ArrowDownToLine, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react';
 import { fetchResearchProposals, type ResearchProposalRecord } from '../../services/vibeClient';
 import { KpiCard, Panel, StatusBadge } from '../ui';
 

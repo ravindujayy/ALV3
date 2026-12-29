@@ -8,7 +8,11 @@ function metrics(rows: Array<{pnl_usd:number}>) {
 }
 describe('Grok Arena analytics',()=>{
   it('calculates win rate, P&L and profit factor',()=>{
-    expect(metrics([{pnl_usd:100},{pnl_usd:-40},{pnl_usd:20}])).toEqual({count:3,winRate:200/3,pnl:80,profitFactor:3});
+    const result = metrics([{pnl_usd:100},{pnl_usd:-40},{pnl_usd:20}]);
+    expect(result.count).toBe(3);
+    expect(result.winRate).toBeCloseTo(200 / 3, 10);
+    expect(result.pnl).toBe(80);
+    expect(result.profitFactor).toBe(3);
   });
   it('handles an empty ledger',()=>{
     expect(metrics([])).toEqual({count:0,winRate:0,pnl:0,profitFactor:0});

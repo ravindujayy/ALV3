@@ -256,7 +256,7 @@ export function GrokBotTab({
           res.error ? 'negative' : 'positive',
           res.error
             ? `Mark-to-market completed with warning: ${res.error}`
-            : `Updated ${res.updated ?? 0} open position(s), closed ${res.closed ?? 0}.`
+            : `Opened ${res.opened ?? 0} PAPER position(s), updated ${res.updated ?? 0}, closed ${res.closed ?? 0}.`
         );
       } else {
         showNotice('positive', `Grok Bot ${action === 'reset' ? 'PAPER account reset (backup saved)' : `status: ${res.state.status.replace('_', ' ')}`}.`);

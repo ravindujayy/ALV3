@@ -10,6 +10,7 @@ const CANDIDATE_IDS = [
   'adaptive_ema_a_9_21',
   'adaptive_ema_b_20_50',
   'adaptive_ema_c_hybrid',
+  'adaptive_donchian_ema200_breakout',
 ];
 const START_TIME_MS = Date.UTC(2026, 0, 1);
 const END_EXCLUSIVE_MS = Date.UTC(2026, 11, 30);

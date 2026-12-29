@@ -1,4 +1,4 @@
-import type { BacktestResult, MarketInterval, StrategyConfig, StrategyRecord, StrategyStatus } from '../aiTypes';
+import type { BacktestResult, BacktestSummaryMetrics, ExchangeSource, MarketInterval, StrategyConfig, StrategyRecord, StrategyStatus } from '../aiTypes';
 
 export interface AccountNamespace {
   botId: 'arbitrage' | 'vibe_trading';
@@ -1329,4 +1329,38 @@ export const assessResearchProposalReplayReadiness = (token: string, proposalId:
   reqJson<{ ok: boolean; proposalId: string; readiness: ResearchReplayReadinessView; executionAllowed: false }>(
     `/api/vibe/research-proposals/${encodeURIComponent(proposalId)}/replay-readiness`,
     { headers: { 'x-research-ingest-token': token } }
+  );
+
+
+export interface ResearchReplayWindowView {
+  startTime: number;
+  endTime: number;
+  bars: number;
+  metrics: BacktestSummaryMetrics;
+}
+
+export interface ResearchReplayResultView {
+  status: 'REPLAYED_RESEARCH_ONLY';
+  proposalId: string;
+  strategyMapping: string;
+  configHash: string;
+  symbol: string;
+  timeframe: string;
+  marketType: 'spot';
+  dataSource: ExchangeSource;
+  datasetUpdatedAt: number;
+  datasetBars: number;
+  train: ResearchReplayWindowView;
+  validation: ResearchReplayWindowView;
+  holdout: ResearchReplayWindowView;
+  costAssumptionsBps: { feePerSide: number; slippagePerSide: number; spreadPerSide: number };
+  startingBalanceUsd: number;
+  ranAt: string;
+  executionAllowed: false;
+}
+
+export const runResearchProposalReplay = (token: string, proposalId: string) =>
+  reqJson<{ ok: boolean; replay: ResearchReplayResultView; evidence: { stored: boolean; total: number; holdoutConsumed: boolean }; executionAllowed: false }>(
+    `/api/vibe/research-proposals/${encodeURIComponent(proposalId)}/replay`,
+    { method: 'POST', headers: { 'x-research-ingest-token': token } }
   );

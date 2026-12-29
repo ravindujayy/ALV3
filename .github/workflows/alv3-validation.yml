@@ -30,5 +30,13 @@ jobs:
         run: npm run lint
       - name: Grok strategy tests
         run: npm test
+      - name: Run 2026 adaptive EMA backtests
+        run: npx tsx scripts/run-adaptive-ema-2026.ts
       - name: Production build
         run: npm run build
+      - name: Upload 2026 backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-ema-2026-backtest
+          path: artifacts/adaptive-ema-2026-backtest.json
+          if-no-files-found: error

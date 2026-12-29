@@ -228,17 +228,21 @@ export function runGrokBacktest(opts: GrokBacktestOptions): GrokBacktestReport {
 
     if (active) {
       const held = i - active.entryIdx;
-      if (active.side === 'LONG') {
-        if (bar.low <= active.slPrice) {
-          closeActive(active.slPrice, bar.openTime, i, 'STOP_LOSS');
-        } else if (bar.high >= active.tpPrice) {
-          closeActive(active.tpPrice, bar.openTime, i, 'TAKE_PROFIT');
-        }
-      } else {
-        if (bar.high >= active.slPrice) {
-          closeActive(active.slPrice, bar.openTime, i, 'STOP_LOSS');
-        } else if (bar.low <= active.tpPrice) {
-          closeActive(active.tpPrice, bar.openTime, i, 'TAKE_PROFIT');
+      // The baseline 200-DMA + RSI(10) study exits on RSI recovery or its
+      // 10-bar timeout. Do not silently add fixed SL/TP to its research replay.
+      if (opts.strategyId !== 'grok_200dma_rsi10') {
+        if (active.side === 'LONG') {
+          if (bar.low <= active.slPrice) {
+            closeActive(active.slPrice, bar.openTime, i, 'STOP_LOSS');
+          } else if (bar.high >= active.tpPrice) {
+            closeActive(active.tpPrice, bar.openTime, i, 'TAKE_PROFIT');
+          }
+        } else {
+          if (bar.high >= active.slPrice) {
+            closeActive(active.slPrice, bar.openTime, i, 'STOP_LOSS');
+          } else if (bar.low <= active.tpPrice) {
+            closeActive(active.tpPrice, bar.openTime, i, 'TAKE_PROFIT');
+          }
         }
       }
 

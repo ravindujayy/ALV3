@@ -70,7 +70,7 @@ test('native ALV3 adapter independently replays train, validation and untouched 
 
 test('native adapter rejects altered config manifests and silent strategy normalization', () => {
   const changed = { ...manifest, strategyConfig: { ...strategyConfig, name: 'Tampered' } };
-  const badHash = makeProposal({ configManifest: changed });
+  const badHash = { ...makeProposal(), configManifest: changed };
   assert.throws(() => runNativeResearchReplay({ proposal: badHash, candles: makeCandles(), dataSource: 'binance', datasetUpdatedAt: NOW, now: NOW }), /hash/);
   const nonCanonicalConfig = { ...strategyConfig, risk: { ...strategyConfig.risk, riskPerTradePct: 99 } };
   const nonCanonicalManifest = { ...manifest, strategyConfig: nonCanonicalConfig };

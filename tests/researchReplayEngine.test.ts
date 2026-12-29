@@ -107,5 +107,10 @@ test('replay evidence store consumes each proposal holdout once and persists res
     const reloaded = new ResearchReplayStore(file);
     assert.equal(reloaded.count, 1);
     assert.equal(reloaded.consumedRanges()[0].startMs, result.holdout.startTime);
+    const secondProposal = makeProposal({ proposalId: 'native-replay-test-2' });
+    assert.throws(() => runNativeResearchReplay({
+      proposal: secondProposal, candles: makeCandles(), dataSource: 'binance',
+      datasetUpdatedAt: NOW, consumedRanges: reloaded.consumedRanges(), now: NOW,
+    }), /HOLDOUT_CONTAMINATED/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

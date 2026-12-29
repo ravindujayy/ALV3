@@ -239,6 +239,13 @@ export function VibeFrameworkLabSection() {
                               <div><p className="text-slate-500">Profit factor</p><p className="font-mono text-slate-200">{metrics.profitFactor === null ? '—' : metrics.profitFactor.toFixed(2)}</p></div>
                               <div><p className="text-slate-500">Total costs</p><p className="font-mono text-slate-200">${metrics.totalCostsUsd.toFixed(2)}</p></div>
                             </div>
+                            {metrics.warnings.length > 0 && (
+                              <div className="border-t border-slate-800 pt-2 space-y-1">
+                                {metrics.warnings.slice(0, 2).map((warning) => (
+                                  <p key={warning} className="text-[10px] leading-relaxed text-amber-200/80">{warning}</p>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

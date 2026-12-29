@@ -1263,3 +1263,46 @@ export const triggerDataBackup = () =>
     '/api/platform/backup',
     { method: 'POST' }
   );
+
+
+export interface ResearchProposalRecord {
+  proposalId: string;
+  source: string;
+  adapterVersion: string;
+  upstreamRevision: string;
+  strategyId: string;
+  strategyVersion: string;
+  configHash: string;
+  symbol: string;
+  marketType: 'spot' | 'perp';
+  timeframe: MarketInterval;
+  direction: 'LONG' | 'SHORT' | 'FLAT';
+  confidence: number;
+  rationale: string;
+  generatedAt: number;
+  expiresAt: number;
+  observedAt: number;
+  dataSource: string;
+  dataTimestamp: number;
+  sampleSize: number;
+  costModel: {
+    feeBps: number;
+    slippageBps: number;
+    spreadBps: number;
+    fundingBps?: number;
+    borrowBps?: number;
+  };
+  receivedAt: number;
+  status: 'RECEIVED_RESEARCH_ONLY';
+  executionAllowed: false;
+}
+
+export const fetchResearchProposals = (token: string, limit = 100) =>
+  reqJson<{
+    ok: boolean;
+    count: number;
+    proposals: ResearchProposalRecord[];
+    executionAllowed: false;
+  }>(`/api/vibe/research-proposals?limit=${encodeURIComponent(String(limit))}`, {
+    headers: { 'x-research-ingest-token': token },
+  });

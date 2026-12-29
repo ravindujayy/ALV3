@@ -72,7 +72,7 @@ export function VibeTradingTab({
     <div className="space-y-6">
       <PageHeader
         title="Vibe-Trading"
-        subtitle="Independent AI quant bot powered by the official HKUDS/Vibe-Trading repository (v0.1.21), real market data, and isolated PAPER execution."
+        subtitle="ALV3 research and strategy engine: multi-source research, reproducible validation, forward-shadow evidence, and one isolated Vibe PAPER execution pipeline."
         actions={
           <button
             type="button"
@@ -231,7 +231,15 @@ export function VibeTradingTab({
                   onClick={() => setSection('research')}
                   className="text-xs text-[#afddff] hover:underline font-medium"
                 >
-                  Open AI Research
+                  Strategy Research
+                </button>
+                <span className="text-slate-600" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setSection('frameworks')}
+                  className="text-xs text-[#afddff] hover:underline font-medium"
+                >
+                  Framework Lab
                 </button>
                 <span className="text-slate-600" aria-hidden="true">·</span>
                 <button

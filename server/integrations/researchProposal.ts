@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { MarketInterval } from '../../src/aiTypes.ts';
 
 export const RESEARCH_ADAPTER_SOURCES = [
@@ -35,6 +36,7 @@ export interface ResearchProposalInput {
   dataSource: string;
   dataTimestamp: number;
   sampleSize: number;
+  configManifest?: Record<string, unknown>;
   costModel: {
     feeBps: number;
     slippageBps: number;
@@ -94,6 +96,24 @@ const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const DEFAULT_SYMBOL = /^[A-Z0-9]{2,30}USDT$/;
 
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error('Config manifest numbers must be finite.');
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return '{' + Object.keys(record).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(record[key])).join(',') + '}';
+  }
+  throw new Error('Config manifest must contain JSON-compatible values only.');
+}
+
+export function hashResearchConfigManifest(manifest: Record<string, unknown>): string {
+  return createHash('sha256').update(canonicalJson(manifest)).digest('hex');
+}
+
 function reject(code: ResearchProposalValidationCode, message: string): ResearchProposalValidation {
   return { ok: false, code, message };
 }
@@ -152,6 +172,20 @@ export function validateResearchProposal(
 
   if (typeof input.configHash !== 'string' || !SHA256.test(input.configHash)) {
     return reject('INVALID_HASH', 'configHash must be a 64-character SHA-256 hex digest.');
+  }
+
+  let configManifest: Record<string, unknown> | undefined;
+  if (input.configManifest !== undefined) {
+    if (!isRecord(input.configManifest)) return reject('INVALID_SCHEMA', 'configManifest must be a JSON object when supplied.');
+    try {
+      const serialized = canonicalJson(input.configManifest);
+      if (Buffer.byteLength(serialized, 'utf8') > 16_384) return reject('INVALID_SCHEMA', 'configManifest exceeds the 16 KiB limit.');
+      const actualHash = createHash('sha256').update(serialized).digest('hex');
+      if (actualHash !== input.configHash.toLowerCase()) return reject('INVALID_HASH', 'configManifest does not match the declared SHA-256 configHash.');
+      configManifest = JSON.parse(serialized) as Record<string, unknown>;
+    } catch (error) {
+      return reject('INVALID_SCHEMA', error instanceof Error ? error.message : 'Invalid configManifest.');
+    }
   }
 
   const symbol = typeof input.symbol === 'string' ? input.symbol.trim().toUpperCase() : '';
@@ -219,6 +253,7 @@ export function validateResearchProposal(
     strategyId: input.strategyId.trim(),
     strategyVersion: input.strategyVersion.trim(),
     configHash: input.configHash.toLowerCase(),
+    ...(configManifest ? { configManifest } : {}),
     symbol,
     marketType,
     timeframe: timeframe as MarketInterval,

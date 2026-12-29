@@ -322,8 +322,8 @@ export class GrokStore {
         ...raw,
         // Move only the untouched legacy default to the new primary strategy.
         // Preserve any strategy the operator deliberately selected.
-        activeStrategyId: raw.activeStrategyId === 'grok_trend_momentum' || !raw.activeStrategyId
-          ? 'grok_atr_ema200'
+        activeStrategyId: raw.activeStrategyId === 'grok_trend_momentum' || raw.activeStrategyId === 'grok_atr_ema200' || !raw.activeStrategyId
+          ? 'grok_atr_breakout'
           : raw.activeStrategyId,
         namespace: { ...GROK_PAPER_NAMESPACE },
         risk: { ...DEFAULT_RISK, ...(raw.risk ?? {}) },

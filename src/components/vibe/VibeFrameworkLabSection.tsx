@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Activity, ArrowDownToLine, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react';
-import { assessResearchProposalReplayReadiness, fetchResearchProposals, type ResearchProposalRecord, type ResearchReplayReadinessView } from '../../services/vibeClient';
+import { fetchResearchProposals, runResearchProposalReplay, type ResearchProposalRecord, type ResearchReplayResultView } from '../../services/vibeClient';
 import { KpiCard, Panel, StatusBadge } from '../ui';
 
 const FRAMEWORKS = [
@@ -29,8 +29,8 @@ export function VibeFrameworkLabSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
-  const [readiness, setReadiness] = useState<Record<string, ResearchReplayReadinessView>>({});
-  const [assessingId, setAssessingId] = useState<string | null>(null);
+  const [replays, setReplays] = useState<Record<string, ResearchReplayResultView>>({});
+  const [replayingId, setReplayingId] = useState<string | null>(null);
 
   const refresh = async () => {
     if (!token.trim()) {
@@ -42,7 +42,7 @@ export function VibeFrameworkLabSection() {
     try {
       const result = await fetchResearchProposals(token.trim(), 100);
       setProposals(result.proposals);
-      setReadiness({});
+      setReplays({});
       setTotal(result.count);
       setLoadedAt(Date.now());
     } catch (e) {
@@ -52,17 +52,17 @@ export function VibeFrameworkLabSection() {
     }
   };
 
-  const assessReplay = async (proposalId: string) => {
+  const runReplay = async (proposalId: string) => {
     if (!token.trim()) return;
-    setAssessingId(proposalId);
+    setReplayingId(proposalId);
     setError(null);
     try {
-      const result = await assessResearchProposalReplayReadiness(token.trim(), proposalId);
-      setReadiness((current) => ({ ...current, [proposalId]: result.readiness }));
+      const result = await runResearchProposalReplay(token.trim(), proposalId);
+      setReplays((current) => ({ ...current, [proposalId]: result.replay }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setAssessingId(null);
+      setReplayingId(null);
     }
   };
 
@@ -160,7 +160,7 @@ export function VibeFrameworkLabSection() {
             <p className="text-sm text-slate-300">{total === 0 ? 'No proposals received yet' : 'Proposal inbox not loaded'}</p>
             <p className="text-xs text-slate-500 max-w-lg mx-auto">
               Configure the server token, connect a research adapter, then load the inbox. Adapters submit evidence only;
-              ALV3 checks local reproducibility before any strategy replay can begin.
+              ALV3 runs a versioned local rule strategy through its own cost-aware backtester; external code is never executed.
             </p>
           </div>
         ) : (
@@ -201,26 +201,52 @@ export function VibeFrameworkLabSection() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void assessReplay(proposal.proposalId)}
-                    disabled={!token.trim() || assessingId !== null}
+                    onClick={() => void runReplay(proposal.proposalId)}
+                    disabled={!token.trim() || replayingId !== null || Boolean(replays[proposal.proposalId])}
                     className="px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b1220] hover:bg-[#141f35] disabled:opacity-40 text-[11px] font-medium text-slate-200"
                   >
-                    {assessingId === proposal.proposalId ? 'Checking…' : 'Assess reproducibility'}
+                    {replayingId === proposal.proposalId ? 'Replaying…' : replays[proposal.proposalId] ? 'Holdout consumed' : 'Run native replay'}
                   </button>
                 </div>
-                {readiness[proposal.proposalId] && (
-                  <div className="rounded-lg border border-slate-800 bg-[#090e1a] p-3 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold text-slate-200">Replay readiness</span>
-                      <StatusBadge
-                        label={readiness[proposal.proposalId].status}
-                        tone={readiness[proposal.proposalId].reproducible ? 'positive' : 'warning'}
-                      />
-                      <span className="text-[10px] text-slate-500">Execution remains disabled</span>
+                {replays[proposal.proposalId] && (
+                  <div className="rounded-xl border border-cyan-900/60 bg-[#080f1c] p-3 sm:p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-100">Independent ALV3 replay</span>
+                        <StatusBadge label="RESEARCH ONLY" tone="info" />
+                      </div>
+                      <span className="text-[10px] text-emerald-300">Holdout consumed · one run per proposal</span>
                     </div>
-                    {readiness[proposal.proposalId].reasons.map((reason) => (
-                      <p key={reason} className="text-[11px] leading-relaxed text-amber-200/80">• {reason}</p>
-                    ))}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      {(['train', 'validation', 'holdout'] as const).map((windowName) => {
+                        const window = replays[proposal.proposalId][windowName];
+                        const metrics = window.metrics;
+                        return (
+                          <div key={windowName} className="rounded-lg border border-slate-800 bg-[#0b1322] p-3 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">{windowName}</span>
+                              <span className="text-[10px] text-slate-500">{window.bars.toLocaleString()} bars</span>
+                            </div>
+                            <div className="text-lg font-semibold font-mono text-slate-100">{metrics.returnPct >= 0 ? '+' : ''}{metrics.returnPct.toFixed(2)}%</div>
+                            <div className="grid grid-cols-2 gap-y-2 text-[10px]">
+                              <div><p className="text-slate-500">Net P&L</p><p className="font-mono text-slate-200">${metrics.netProfitUsd.toFixed(2)}</p></div>
+                              <div><p className="text-slate-500">Max drawdown</p><p className="font-mono text-slate-200">{metrics.maxDrawdownPct.toFixed(2)}%</p></div>
+                              <div><p className="text-slate-500">Trades</p><p className="font-mono text-slate-200">{metrics.totalTrades}</p></div>
+                              <div><p className="text-slate-500">Win rate</p><p className="font-mono text-slate-200">{metrics.winRatePct.toFixed(1)}%</p></div>
+                              <div><p className="text-slate-500">Profit factor</p><p className="font-mono text-slate-200">{metrics.profitFactor === null ? '—' : metrics.profitFactor.toFixed(2)}</p></div>
+                              <div><p className="text-slate-500">Total costs</p><p className="font-mono text-slate-200">${metrics.totalCostsUsd.toFixed(2)}</p></div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2 text-[10px] text-slate-500">
+                      <span>{replays[proposal.proposalId].dataSource} · {replays[proposal.proposalId].datasetBars.toLocaleString()} source bars · {replays[proposal.proposalId].timeframe}</span>
+                      <span>Costs: {replays[proposal.proposalId].costAssumptionsBps.feePerSide.toFixed(2)} bps fee + {replays[proposal.proposalId].costAssumptionsBps.slippagePerSide.toFixed(2)} bps slippage per side</span>
+                    </div>
+                    <p className="text-[10px] leading-relaxed text-amber-200/80">
+                      Research replay only. Results are not a profitability claim. The untouched holdout is now permanently consumed for this proposal; execution remains disabled.
+                    </p>
                   </div>
                 )}
               </div>
@@ -234,8 +260,8 @@ export function VibeFrameworkLabSection() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-[11px]">
           {[
             ['01 · Intake', 'Schema, source, timestamp and provenance checks'],
-            ['02 · Reproduce', 'Require a version-matched local strategy and verified config manifest'],
-            ['03 · Validate', 'ALV3 historical replay, realistic costs, walk-forward and holdout'],
+            ['02 · Reproduce', 'Run a version-matched native ALV3 strategy configuration'],
+            ['03 · Validate', 'Compare train, validation and one-time untouched holdout results'],
             ['04 · Observe', 'Forward-shadow evidence before any promotion review'],
           ].map(([title, detail]) => (
             <div key={title} className="rounded-lg bg-[#090e1a] border border-slate-800/80 p-3">

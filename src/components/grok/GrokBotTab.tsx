@@ -1004,6 +1004,7 @@ export function GrokBotTab({
                   <option value="grok_rsi_pullback">RSI Pullback in Trend (INFERRED)</option>
                   <option value="grok_atr_breakout">ATR Channel Breakout (HYPOTHESIS)</option>
                   <option value="grok_mean_reversion">SMA Z-Score Reversion (HYPOTHESIS)</option>
+                    <option value="grok_200dma_rsi10">200-DMA + RSI(10) Mean Reversion (HYPOTHESIS · 1D)</option>
                 </select>
               </label>
               <label className="space-y-1">

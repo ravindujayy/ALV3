@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Activity, ArrowDownToLine, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react';
-import { fetchResearchProposals, runResearchProposalReplay, type ResearchProposalRecord, type ResearchReplayResultView } from '../../services/vibeClient';
+import { fetchResearchProposals, fetchResearchReplays, runResearchProposalReplay, type ResearchProposalRecord, type ResearchReplayResultView } from '../../services/vibeClient';
 import { KpiCard, Panel, StatusBadge } from '../ui';
 
 const FRAMEWORKS = [
@@ -40,9 +40,12 @@ export function VibeFrameworkLabSection() {
     setBusy(true);
     setError(null);
     try {
-      const result = await fetchResearchProposals(token.trim(), 100);
+      const [result, replayResult] = await Promise.all([
+        fetchResearchProposals(token.trim(), 100),
+        fetchResearchReplays(token.trim(), 100),
+      ]);
       setProposals(result.proposals);
-      setReplays({});
+      setReplays(Object.fromEntries(replayResult.replays.map((replay) => [replay.proposalId, replay])));
       setTotal(result.count);
       setLoadedAt(Date.now());
     } catch (e) {

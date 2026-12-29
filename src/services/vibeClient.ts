@@ -1273,6 +1273,7 @@ export interface ResearchProposalRecord {
   strategyId: string;
   strategyVersion: string;
   configHash: string;
+  configManifest?: Record<string, unknown>;
   symbol: string;
   marketType: 'spot' | 'perp';
   timeframe: MarketInterval;
@@ -1306,3 +1307,26 @@ export const fetchResearchProposals = (token: string, limit = 100) =>
   }>(`/api/vibe/research-proposals?limit=${encodeURIComponent(String(limit))}`, {
     headers: { 'x-research-ingest-token': token },
   });
+
+
+export interface ResearchReplayReadinessView {
+  status: 'READY_FOR_REPLAY' | 'NOT_REPRODUCIBLE' | 'INVALID_HISTORICAL_DATA' | 'HOLDOUT_CONTAMINATED';
+  reproducible: boolean;
+  reasons: string[];
+  strategyMapping: string | null;
+  configHashVerified: boolean;
+  split: {
+    train: { startIndex: number; endIndexExclusive: number; startTime: number; endTime: number };
+    validation: { startIndex: number; endIndexExclusive: number; startTime: number; endTime: number };
+    holdout: { startIndex: number; endIndexExclusive: number; startTime: number; endTime: number };
+    embargoBars: number;
+    totalBars: number;
+  } | null;
+  executionAllowed: false;
+}
+
+export const assessResearchProposalReplayReadiness = (token: string, proposalId: string) =>
+  reqJson<{ ok: boolean; proposalId: string; readiness: ResearchReplayReadinessView; executionAllowed: false }>(
+    `/api/vibe/research-proposals/${encodeURIComponent(proposalId)}/replay-readiness`,
+    { headers: { 'x-research-ingest-token': token } }
+  );

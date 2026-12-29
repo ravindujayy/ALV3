@@ -115,12 +115,14 @@ function validIdentifier(value: unknown): value is string {
  * It deliberately has no dependency on account state, risk sizing or order APIs.
  */
 export function validateResearchProposal(
-  input: unknown,
+  rawInput: unknown,
   options: ResearchProposalValidationOptions = {},
 ): ResearchProposalValidation {
-  if (!isRecord(input) || !isRecord(input.costModel)) {
+  if (!isRecord(rawInput) || !isRecord(rawInput.costModel)) {
     return reject('INVALID_SCHEMA', 'Proposal and costModel must be objects.');
   }
+  // The runtime guards below validate every field before it is trusted.
+  const input = rawInput as unknown as ResearchProposalInput;
 
   const now = options.now ?? Date.now();
   const maxAgeMs = options.maxAgeMs ?? 15 * 60_000;

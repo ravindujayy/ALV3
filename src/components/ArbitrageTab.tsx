@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { BarChart3, FlaskConical, Radar } from 'lucide-react';
+import { SectionTabs } from './ui';
 
-type ArbSubTab = 'scanner' | 'shadow' | 'analytics';
+type ArbSubTab = 'scanner' | 'shadow' | 'paper' | 'analytics';
 
 interface ArbitrageTabProps {
   scannerView: ReactNode;
   shadowView: ReactNode;
+  paperView?: ReactNode;
   analyticsView: ReactNode;
   initialSubTab?: ArbSubTab;
 }
@@ -13,46 +14,36 @@ interface ArbitrageTabProps {
 export function ArbitrageTab({
   scannerView,
   shadowView,
+  paperView,
   analyticsView,
   initialSubTab = 'scanner',
 }: ArbitrageTabProps) {
   const [subTab, setSubTab] = useState<ArbSubTab>(initialSubTab);
 
+  const tabs: Array<{ id: ArbSubTab; label: string }> = [
+    { id: 'scanner', label: 'Live Scanner & Pools' },
+    { id: 'shadow', label: 'Shadow Execution' },
+    ...(paperView ? [{ id: 'paper' as ArbSubTab, label: 'PAPER Ledger' }] : []),
+    { id: 'analytics', label: 'Analytics' },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-        <div className="flex items-center gap-1 bg-[#0f1729] border border-slate-800/80 rounded-xl p-1">
-          {[
-            { id: 'scanner' as ArbSubTab, label: 'Live Scanner & Pools', icon: Radar },
-            { id: 'shadow' as ArbSubTab, label: 'Shadow Execution', icon: FlaskConical },
-            { id: 'analytics' as ArbSubTab, label: 'Arbitrage Analytics', icon: BarChart3 },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = subTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSubTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-[#182540] text-[#afddff]'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-[#141f35]/60'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-slate-500">
-          Arbitrage Trading · Arbitrum One (42161) · Multi-DEX &amp; Flash-Loan Engine
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+        <SectionTabs
+          tabs={tabs}
+          active={subTab}
+          onChange={setSubTab}
+          ariaLabel="Arbitrage Trading workspace"
+        />
+        <span className="text-[11px] font-mono text-[#5f6878] whitespace-nowrap pb-2">
+          Arbitrum One (42161) · Read-only / PAPER
+        </span>
       </div>
 
       {subTab === 'scanner' && scannerView}
       {subTab === 'shadow' && shadowView}
+      {subTab === 'paper' && paperView}
       {subTab === 'analytics' && analyticsView}
     </div>
   );

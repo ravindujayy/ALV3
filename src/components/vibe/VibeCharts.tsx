@@ -1,3 +1,18 @@
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { MonteCarloReport, RegimeReport } from '../../services/vibeClient';
 
 interface EquityPoint {
@@ -6,198 +21,257 @@ interface EquityPoint {
   drawdownPct: number;
 }
 
-function niceBounds(values: number[], fallbackMin = 0, fallbackMax = 1): [number, number] {
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return [fallbackMin, fallbackMax];
-  let lo = Math.min(...finite);
-  let hi = Math.max(...finite);
-  if (hi - lo < 1e-9) {
-    const pad = Math.max(Math.abs(lo) * 0.02, 1);
-    return [lo - pad, hi + pad];
+const GRID_STROKE = 'rgba(255,255,255,0.06)';
+const AXIS_COLOR = '#5f6878';
+const TOOLTIP_STYLE = {
+  backgroundColor: '#141921',
+  border: '1px solid rgba(255,255,255,0.12)',
+  borderRadius: '6px',
+  fontSize: '12px',
+  color: '#eceff4',
+  fontFamily: 'var(--font-mono)',
+};
+
+function fmtTimeShort(ts: number, spanMs: number): string {
+  const d = new Date(ts);
+  if (spanMs <= 48 * 3_600_000) {
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
-  const pad = (hi - lo) * 0.08;
-  return [lo - pad, hi + pad];
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 export function EquityLineChart({
   points,
   startingCapital,
-  height = 220,
+  height = 240,
 }: {
   points: EquityPoint[];
   startingCapital: number;
   height?: number;
 }) {
-  const width = 680;
-  const padL = 62;
-  const padR = 16;
-  const padT = 14;
-  const padB = 26;
-  const iw = width - padL - padR;
-  const ih = height - padT - padB;
-
   if (points.length < 2) {
     return (
-      <div className="h-[220px] flex items-center justify-center text-xs text-slate-500">
+      <div
+        className="flex items-center justify-center text-[12px] text-[#5f6878]"
+        style={{ height }}
+      >
         Equity history builds automatically as trades close and market ticks run.
       </div>
     );
   }
 
-  const values = [...points.map((p) => p.equityUsd), startingCapital];
-  const [yMin, yMax] = niceBounds(values);
-  const x = (i: number) => padL + (i / Math.max(1, points.length - 1)) * iw;
-  const y = (v: number) => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * ih;
-
-  const linePath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.equityUsd).toFixed(1)}`)
-    .join(' ');
-  const areaPath = `${linePath} L${x(points.length - 1).toFixed(1)},${(padT + ih).toFixed(1)} L${padL},${(padT + ih).toFixed(1)} Z`;
+  const spanMs = points[points.length - 1].timestamp - points[0].timestamp;
   const lastEquity = points[points.length - 1].equityUsd;
-  const stroke = lastEquity >= startingCapital ? '#34d399' : '#fb7185';
-  const fill = lastEquity >= startingCapital ? 'rgba(52,211,153,0.12)' : 'rgba(251,113,133,0.12)';
-  const baseY = y(startingCapital);
-  const yTicks = [yMin, (yMin + yMax) / 2, yMax];
+  const stroke = lastEquity >= startingCapital ? '#34d399' : '#f87171';
+  const gradId = lastEquity >= startingCapital ? 'eqGradPos' : 'eqGradNeg';
+  const data = points.map((p) => ({
+    timestamp: p.timestamp,
+    label: fmtTimeShort(p.timestamp, spanMs),
+    equityUsd: Number(p.equityUsd.toFixed(2)),
+    drawdownPct: Number(p.drawdownPct.toFixed(2)),
+  }));
+
+  const vals = [...data.map((d) => d.equityUsd), startingCapital];
+  const minVal = Math.min(...vals);
+  const maxVal = Math.max(...vals);
+  const pad = Math.max((maxVal - minVal) * 0.12, 10);
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Equity curve">
-      {yTicks.map((t, idx) => (
-        <g key={idx}>
-          <line x1={padL} x2={width - padR} y1={y(t)} y2={y(t)} stroke="#1e293b" strokeWidth="1" />
-          <text
-            x={padL - 8}
-            y={y(t) + 4}
-            textAnchor="end"
-            className="fill-slate-400 text-[10px] font-mono tabular-nums"
-          >
-            ${t.toFixed(0)}
-          </text>
-        </g>
-      ))}
-      <line
-        x1={padL}
-        x2={width - padR}
-        y1={baseY}
-        y2={baseY}
-        stroke="#475569"
-        strokeWidth="1"
-        strokeDasharray="4 4"
-      />
-      <path d={areaPath} fill={fill} />
-      <path d={linePath} fill="none" stroke={stroke} strokeWidth="2" />
-      <text x={padL} y={height - 6} className="fill-slate-500 text-[10px] font-mono">
-        {new Date(points[0].timestamp).toLocaleDateString()}
-      </text>
-      <text x={width - padR} y={height - 6} textAnchor="end" className="fill-slate-500 text-[10px] font-mono">
-        {new Date(points[points.length - 1].timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-      </text>
-    </svg>
+    <div style={{ width: '100%', height }} role="img" aria-label="Equity curve">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={stroke} stopOpacity={0.2} />
+              <stop offset="100%" stopColor={stroke} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={36}
+          />
+          <YAxis
+            domain={[Math.floor(minVal - pad), Math.ceil(maxVal + pad)]}
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            width={62}
+            tickFormatter={(v: number) => `$${v.toLocaleString('en-US')}`}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            labelFormatter={(_, payload) => {
+              const row = payload?.[0]?.payload as { timestamp?: number } | undefined;
+              return row?.timestamp ? new Date(row.timestamp).toLocaleString() : '';
+            }}
+            formatter={(val: unknown, name: unknown) => {
+              const n = Number(val);
+              if (name === 'equityUsd') return [`$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'Equity'];
+              return [`-${n.toFixed(2)}%`, 'Drawdown'];
+            }}
+          />
+          <ReferenceLine
+            y={startingCapital}
+            stroke="rgba(255,255,255,0.22)"
+            strokeDasharray="4 4"
+          />
+          <Area
+            type="monotone"
+            dataKey="equityUsd"
+            stroke={stroke}
+            strokeWidth={1.75}
+            fill={`url(#${gradId})`}
+            dot={false}
+            activeDot={{ r: 3.5, fill: stroke, stroke: '#090b0e', strokeWidth: 1.5 }}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
-export function DrawdownChart({ points, height = 160 }: { points: EquityPoint[]; height?: number }) {
-  const width = 680;
-  const padL = 52;
-  const padR = 16;
-  const padT = 12;
-  const padB = 22;
-  const iw = width - padL - padR;
-  const ih = height - padT - padB;
-
+export function DrawdownChart({ points, height = 170 }: { points: EquityPoint[]; height?: number }) {
   if (points.length < 2) {
     return (
-      <div className="h-[160px] flex items-center justify-center text-xs text-slate-500">
+      <div
+        className="flex items-center justify-center text-[12px] text-[#5f6878]"
+        style={{ height }}
+      >
         No drawdown series recorded yet.
       </div>
     );
   }
 
-  const maxDd = Math.max(1, ...points.map((p) => p.drawdownPct)) * 1.15;
-  const x = (i: number) => padL + (i / Math.max(1, points.length - 1)) * iw;
-  const y = (v: number) => padT + (v / maxDd) * ih;
-
-  const linePath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.drawdownPct).toFixed(1)}`)
-    .join(' ');
-  const areaPath = `M${padL},${padT} ${points
-    .map((p, i) => `L${x(i).toFixed(1)},${y(p.drawdownPct).toFixed(1)}`)
-    .join(' ')} L${x(points.length - 1).toFixed(1)},${padT} Z`;
+  const spanMs = points[points.length - 1].timestamp - points[0].timestamp;
+  const data = points.map((p) => ({
+    timestamp: p.timestamp,
+    label: fmtTimeShort(p.timestamp, spanMs),
+    dd: -Math.abs(Number(p.drawdownPct.toFixed(2))),
+  }));
+  const minDd = Math.min(-1, ...data.map((d) => d.dd)) * 1.15;
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Drawdown chart">
-      {[0, maxDd / 2, maxDd].map((t, idx) => (
-        <g key={idx}>
-          <line x1={padL} x2={width - padR} y1={y(t)} y2={y(t)} stroke="#1e293b" strokeWidth="1" />
-          <text x={padL - 8} y={y(t) + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-            {t === 0 ? '0%' : `-${t.toFixed(1)}%`}
-          </text>
-        </g>
-      ))}
-      <path d={areaPath} fill="rgba(251,113,133,0.16)" />
-      <path d={linePath} fill="none" stroke="#fb7185" strokeWidth="1.75" />
-    </svg>
+    <div style={{ width: '100%', height }} role="img" aria-label="Drawdown chart">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="ddGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f87171" stopOpacity={0.02} />
+              <stop offset="100%" stopColor="#f87171" stopOpacity={0.22} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={36}
+          />
+          <YAxis
+            domain={[Number(minDd.toFixed(2)), 0]}
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            width={52}
+            tickFormatter={(v: number) => (v === 0 ? '0%' : `${v.toFixed(1)}%`)}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            labelFormatter={(_, payload) => {
+              const row = payload?.[0]?.payload as { timestamp?: number } | undefined;
+              return row?.timestamp ? new Date(row.timestamp).toLocaleString() : '';
+            }}
+            formatter={(val: unknown) => [`${Number(val).toFixed(2)}%`, 'Drawdown']}
+          />
+          <ReferenceLine y={0} stroke="rgba(255,255,255,0.18)" />
+          <Area
+            type="monotone"
+            dataKey="dd"
+            stroke="#f87171"
+            strokeWidth={1.5}
+            fill="url(#ddGrad)"
+            dot={false}
+            baseValue={0}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
 export function DailyPnlBarChart({
   days,
-  height = 170,
+  height = 180,
 }: {
   days: Array<{ date: string; netPnlUsd: number; trades: number }>;
   height?: number;
 }) {
-  const width = 680;
-  const padL = 56;
-  const padR = 16;
-  const padT = 14;
-  const padB = 26;
-  const iw = width - padL - padR;
-  const ih = height - padT - padB;
-
   if (days.length === 0) {
     return (
-      <div className="h-[170px] flex items-center justify-center text-xs text-slate-500">
+      <div
+        className="flex items-center justify-center text-[12px] text-[#5f6878]"
+        style={{ height }}
+      >
         No closed PAPER trades yet. Daily P&amp;L bars appear after your first completed trade.
       </div>
     );
   }
 
-  const absMax = Math.max(10, ...days.map((d) => Math.abs(d.netPnlUsd))) * 1.15;
-  const zeroY = padT + ih / 2;
-  const barW = Math.min(36, Math.max(8, (iw / days.length) * 0.62));
-  const stepX = iw / days.length;
+  const data = days.map((d) => ({
+    ...d,
+    shortDate: d.date.slice(5),
+    netPnlUsd: Number(d.netPnlUsd.toFixed(2)),
+  }));
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Daily profit and loss">
-      <line x1={padL} x2={width - padR} y1={padT} y2={padT} stroke="#1e293b" strokeWidth="1" />
-      <line x1={padL} x2={width - padR} y1={zeroY} y2={zeroY} stroke="#475569" strokeWidth="1" />
-      <line x1={padL} x2={width - padR} y1={padT + ih} y2={padT + ih} stroke="#1e293b" strokeWidth="1" />
-      <text x={padL - 8} y={padT + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-        +${absMax.toFixed(0)}
-      </text>
-      <text x={padL - 8} y={zeroY + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-        $0
-      </text>
-      <text x={padL - 8} y={padT + ih + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-        -${absMax.toFixed(0)}
-      </text>
-      {days.map((d, i) => {
-        const cx = padL + i * stepX + stepX / 2;
-        const barH = Math.max(2, (Math.abs(d.netPnlUsd) / absMax) * (ih / 2));
-        const yPos = d.netPnlUsd >= 0 ? zeroY - barH : zeroY;
-        const fill = d.netPnlUsd >= 0 ? '#34d399' : '#fb7185';
-        return (
-          <g key={d.date}>
-            <rect x={cx - barW / 2} y={yPos} width={barW} height={barH} rx="2" fill={fill} />
-            {(days.length <= 10 || i === 0 || i === days.length - 1 || i % Math.ceil(days.length / 6) === 0) && (
-              <text x={cx} y={height - 8} textAnchor="middle" className="fill-slate-500 text-[9px] font-mono">
-                {d.date.slice(5)}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <div style={{ width: '100%', height }} role="img" aria-label="Daily profit and loss">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis
+            dataKey="shortDate"
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <YAxis
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            width={58}
+            tickFormatter={(v: number) => `${v >= 0 ? '' : '−'}$${Math.abs(v).toFixed(0)}`}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            labelFormatter={(_, payload) => {
+              const row = payload?.[0]?.payload as { date?: string; trades?: number } | undefined;
+              return row ? `${row.date} · ${row.trades ?? 0} trades` : '';
+            }}
+            formatter={(val: unknown) => {
+              const n = Number(val);
+              return [`${n >= 0 ? '+' : '−'}$${Math.abs(n).toFixed(2)}`, 'Net P&L'];
+            }}
+          />
+          <ReferenceLine y={0} stroke="rgba(255,255,255,0.22)" />
+          <Bar dataKey="netPnlUsd" radius={[2, 2, 0, 0]} maxBarSize={32} isAnimationActive={false}>
+            {data.map((entry) => (
+              <Cell
+                key={entry.date}
+                fill={entry.netPnlUsd >= 0 ? '#34d399' : '#f87171'}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -208,162 +282,217 @@ export function AlphaZScoreChart({
   series: Array<{ time: number; zScore: number }>;
   height?: number;
 }) {
-  const width = 680;
-  const padL = 44;
-  const padR = 16;
-  const padT = 12;
-  const padB = 22;
-  const iw = width - padL - padR;
-  const ih = height - padT - padB;
-
   if (series.length < 3) {
     return (
-      <div className="h-[190px] flex items-center justify-center text-xs text-slate-500">
+      <div
+        className="flex items-center justify-center text-[12px] text-[#5f6878]"
+        style={{ height }}
+      >
         Insufficient observations to plot factor z-score.
       </div>
     );
   }
 
-  const maxAbs = Math.max(2, ...series.map((p) => Math.abs(p.zScore))) * 1.1;
-  const x = (i: number) => padL + (i / Math.max(1, series.length - 1)) * iw;
-  const y = (v: number) => padT + (1 - (v + maxAbs) / (2 * maxAbs)) * ih;
-  const linePath = series
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.zScore).toFixed(1)}`)
-    .join(' ');
+  const data = series.map((p) => ({
+    time: p.time,
+    label: new Date(p.time).toLocaleDateString([], { month: 'short', day: 'numeric' }),
+    zScore: Number(p.zScore.toFixed(3)),
+  }));
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Alpha factor z-score">
-      {[-1.5, -1, 0, 1, 1.5].map((lv) => (
-        <g key={lv}>
-          <line
-            x1={padL}
-            x2={width - padR}
-            y1={y(lv)}
-            y2={y(lv)}
-            stroke={lv === 0 ? '#475569' : '#1e293b'}
-            strokeWidth="1"
-            strokeDasharray={lv === 0 ? undefined : '3 3'}
+    <div style={{ width: '100%', height }} role="img" aria-label="Alpha factor z-score">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={36}
           />
-          {Math.abs(lv) !== 1.5 && (
-            <text x={padL - 8} y={y(lv) + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-              {lv > 0 ? `+${lv}` : lv}
-            </text>
-          )}
-        </g>
-      ))}
-      <path d={linePath} fill="none" stroke="#afddff" strokeWidth="1.75" />
-    </svg>
+          <YAxis
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            width={42}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            labelFormatter={(_, payload) => {
+              const row = payload?.[0]?.payload as { time?: number } | undefined;
+              return row?.time ? new Date(row.time).toLocaleString() : '';
+            }}
+            formatter={(val: unknown) => [Number(val).toFixed(3), 'Z-score']}
+          />
+          <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
+          <ReferenceLine y={1} stroke="rgba(255,255,255,0.1)" strokeDasharray="3 3" />
+          <ReferenceLine y={-1} stroke="rgba(255,255,255,0.1)" strokeDasharray="3 3" />
+          <Area
+            type="monotone"
+            dataKey="zScore"
+            stroke="#58a6ff"
+            strokeWidth={1.6}
+            fill="#58a6ff"
+            fillOpacity={0.08}
+            dot={false}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
 export function RegimeTimelineChart({ report, height = 190 }: { report: RegimeReport; height?: number }) {
-  const width = 680;
-  const padL = 44;
-  const padR = 16;
-  const padT = 12;
-  const padB = 22;
-  const iw = width - padL - padR;
-  const ih = height - padT - padB;
   const pts = report.timeline.filter((p) => p.smoothed !== null);
-
   if (pts.length < 2) {
     return (
-      <div className="h-[190px] flex items-center justify-center text-xs text-slate-500">
+      <div
+        className="flex items-center justify-center text-[12px] text-[#5f6878]"
+        style={{ height }}
+      >
         Insufficient overlapping bars for correlation regime timeline.
       </div>
     );
   }
 
-  const x = (i: number) => padL + (i / Math.max(1, pts.length - 1)) * iw;
-  const y = (v: number) => padT + (1 - Math.max(0, Math.min(1, v))) * ih;
-  const smPath = pts
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.smoothed ?? 0).toFixed(1)}`)
-    .join(' ');
-  const barW = Math.max(1.5, iw / pts.length);
+  const data = pts.map((p) => ({
+    time: p.time,
+    label: new Date(p.time).toLocaleDateString([], { month: 'short', day: 'numeric' }),
+    smoothed: Number((p.smoothed ?? 0).toFixed(3)),
+    fusedBand: p.fused ? 1 : 0,
+  }));
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Correlation regime timeline">
-      {pts.map((p, i) =>
-        p.fused ? (
-          <rect key={p.time} x={x(i) - barW / 2} y={padT} width={barW + 0.5} height={ih} fill="rgba(245,158,11,0.12)" />
-        ) : null
-      )}
-      {[0, report.exitThreshold, report.enterThreshold, 1].map((lv, idx) => (
-        <g key={idx}>
-          <line
-            x1={padL}
-            x2={width - padR}
-            y1={y(lv)}
-            y2={y(lv)}
-            stroke={idx === 1 || idx === 2 ? '#64748b' : '#1e293b'}
-            strokeWidth="1"
-            strokeDasharray={idx === 1 || idx === 2 ? '4 4' : undefined}
+    <div style={{ width: '100%', height }} role="img" aria-label="Correlation regime timeline">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={36}
           />
-          <text x={padL - 8} y={y(lv) + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-            {lv.toFixed(2)}
-          </text>
-        </g>
-      ))}
-      <path d={smPath} fill="none" stroke="#afddff" strokeWidth="2" />
-    </svg>
+          <YAxis
+            domain={[0, 1]}
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            width={42}
+            tickFormatter={(v: number) => v.toFixed(2)}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            labelFormatter={(_, payload) => {
+              const row = payload?.[0]?.payload as { time?: number; fusedBand?: number } | undefined;
+              if (!row?.time) return '';
+              return `${new Date(row.time).toLocaleString()} · ${row.fusedBand ? 'FUSED' : 'DECOUPLED'}`;
+            }}
+            formatter={(val: unknown, name: unknown) => {
+              if (name === 'fusedBand') return [null, null];
+              return [Number(val).toFixed(3), 'Smoothed Density'];
+            }}
+          />
+          <Area
+            type="stepAfter"
+            dataKey="fusedBand"
+            fill="#fbbf24"
+            fillOpacity={0.08}
+            stroke="none"
+            isAnimationActive={false}
+          />
+          <ReferenceLine y={report.enterThreshold} stroke="rgba(251,191,36,0.45)" strokeDasharray="4 4" />
+          <ReferenceLine y={report.exitThreshold} stroke="rgba(255,255,255,0.22)" strokeDasharray="4 4" />
+          <Line
+            type="monotone"
+            dataKey="smoothed"
+            stroke="#58a6ff"
+            strokeWidth={1.75}
+            dot={false}
+            isAnimationActive={false}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
-export function MonteCarloFanChart({ report, height = 210 }: { report: MonteCarloReport; height?: number }) {
-  const width = 680;
-  const padL = 62;
-  const padR = 16;
-  const padT = 14;
-  const padB = 24;
-  const iw = width - padL - padR;
-  const ih = height - padT - padB;
+export function MonteCarloFanChart({ report, height = 220 }: { report: MonteCarloReport; height?: number }) {
   const b = report.equityBands;
   const n = b.steps.length;
-
   if (n < 2) {
     return (
-      <div className="h-[210px] flex items-center justify-center text-xs text-slate-500">
+      <div
+        className="flex items-center justify-center text-[12px] text-[#5f6878]"
+        style={{ height }}
+      >
         Need more trades to plot Monte Carlo equity fan bands.
       </div>
     );
   }
 
-  const all = [...b.p5, ...b.p95, ...b.actual, b.initialCapital];
-  const [yMin, yMax] = niceBounds(all);
-  const x = (i: number) => padL + (i / Math.max(1, n - 1)) * iw;
-  const y = (v: number) => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * ih;
+  const data = b.steps.map((step, i) => ({
+    step,
+    p5: Number(b.p5[i].toFixed(2)),
+    p25: Number(b.p25[i].toFixed(2)),
+    p50: Number(b.p50[i].toFixed(2)),
+    p75: Number(b.p75[i].toFixed(2)),
+    p95: Number(b.p95[i].toFixed(2)),
+    actual: Number(b.actual[i].toFixed(2)),
+  }));
 
-  const bandPath = (hi: number[], lo: number[]) => {
-    const top = hi.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    const bot = [...lo]
-      .reverse()
-      .map((v, ri) => `L${x(n - 1 - ri).toFixed(1)},${y(v).toFixed(1)}`)
-      .join(' ');
-    return `${top} ${bot} Z`;
-  };
-  const line = (arr: number[]) =>
-    arr.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const allVals = [...b.p5, ...b.p95, ...b.actual, b.initialCapital];
+  const minVal = Math.min(...allVals);
+  const maxVal = Math.max(...allVals);
+  const pad = Math.max((maxVal - minVal) * 0.08, 10);
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Monte Carlo equity bands">
-      {[yMin, (yMin + yMax) / 2, yMax].map((t, idx) => (
-        <g key={idx}>
-          <line x1={padL} x2={width - padR} y1={y(t)} y2={y(t)} stroke="#1e293b" strokeWidth="1" />
-          <text x={padL - 8} y={y(t) + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-            ${t.toFixed(0)}
-          </text>
-        </g>
-      ))}
-      <path d={bandPath(b.p95, b.p5)} fill="rgba(175,221,255,0.10)" />
-      <path d={bandPath(b.p75, b.p25)} fill="rgba(175,221,255,0.20)" />
-      <path d={line(b.p50)} fill="none" stroke="#94a3b8" strokeWidth="1.25" strokeDasharray="4 4" />
-      <path d={line(b.actual)} fill="none" stroke="#34d399" strokeWidth="2" />
-      <text x={padL} y={height - 6} className="fill-slate-500 text-[10px] font-mono">
-        Trade 1
-      </text>
-      <text x={width - padR} y={height - 6} textAnchor="end" className="fill-slate-500 text-[10px] font-mono">
-        Trade {report.nTrades} · p5–p95 bands ({report.nSimulations} runs)
-      </text>
-    </svg>
+    <div style={{ width: '100%', height }} role="img" aria-label="Monte Carlo equity bands">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis
+            dataKey="step"
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={30}
+          />
+          <YAxis
+            domain={[Math.floor(minVal - pad), Math.ceil(maxVal + pad)]}
+            tick={{ fill: AXIS_COLOR, fontSize: 10, fontFamily: 'var(--font-mono)' }}
+            axisLine={false}
+            tickLine={false}
+            width={62}
+            tickFormatter={(v: number) => `$${v.toLocaleString('en-US')}`}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            labelFormatter={(label) => `Trade ${label}`}
+            formatter={(val: unknown, name: unknown) => {
+              const labelMap: Record<string, string> = {
+                p95: '95th pct',
+                p75: '75th pct',
+                p50: 'Median',
+                p25: '25th pct',
+                p5: '5th pct',
+                actual: 'Actual Equity',
+              };
+              return [`$${Number(val).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, labelMap[String(name)] ?? String(name)];
+            }}
+          />
+          <ReferenceLine y={b.initialCapital} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" />
+          <Area type="monotone" dataKey="p95" stroke="none" fill="#58a6ff" fillOpacity={0.08} isAnimationActive={false} />
+          <Area type="monotone" dataKey="p75" stroke="none" fill="#58a6ff" fillOpacity={0.1} isAnimationActive={false} />
+          <Area type="monotone" dataKey="p25" stroke="none" fill="#0f1318" fillOpacity={0.65} isAnimationActive={false} />
+          <Area type="monotone" dataKey="p5" stroke="none" fill="#0f1318" fillOpacity={0.85} isAnimationActive={false} />
+          <Line type="monotone" dataKey="p50" stroke="#8b95a5" strokeDasharray="4 4" strokeWidth={1.25} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="actual" stroke="#34d399" strokeWidth={1.8} dot={false} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
   );
 }

@@ -2,42 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ethers } from 'ethers';
 import {
   AlertOctagon,
-  DatabaseBackup,
-  History,
-  Layers,
-  LayoutDashboard,
-  Menu,
-  Radar,
   Settings,
-  ShieldAlert,
-  ShieldCheck,
-  Wallet,
-  X,
 } from 'lucide-react';
 import {
-  addVibeSymbol,
   fetchLiveStatus,
   fetchVibePaperState,
   fetchVibeStatus,
-  triggerDataBackup,
   triggerGlobalEmergencyStop,
   type LiveAllStatus,
   type VibePaperState,
   type VibeRepoStatus,
 } from './services/vibeClient';
+import { Alv3SettingsOverlay } from './components/Alv3SettingsOverlay';
 import { AnalyticsTab } from './components/AnalyticsTab';
 import { ArbitrageTab } from './components/ArbitrageTab';
-import { CommandCentreOverview } from './components/CommandCentreOverview';
-import { DualLiveTab } from './components/DualLiveTab';
-import { DualPaperTab } from './components/DualPaperTab';
-import { DualPortfolioRiskTab } from './components/DualPortfolioRiskTab';
-import { DualTradeHistoryTab } from './components/DualTradeHistoryTab';
-import { GlobalBanner } from './components/GlobalBanner';
+import { GrokBotTab } from './components/grok/GrokBotTab';
 import { PaperStats, PaperTab } from './components/PaperTab';
+import { PortfolioOverviewTab } from './components/PortfolioOverviewTab';
 import { ScannerTab } from './components/ScannerTab';
 import { SettingsTab } from './components/SettingsTab';
 import { ShadowTab } from './components/ShadowTab';
+import { StrategyComparisonTab } from './components/StrategyComparisonTab';
+import { ConfirmModal } from './components/ui';
 import { VibeTradingTab } from './components/VibeTradingTab';
+import { fetchGrokPaperState, type GrokPaperState } from './services/grokClient';
 import {
   DEFAULT_HARD_LIMITS,
   DEFAULT_SETTINGS,
@@ -201,41 +189,37 @@ function savePaperState(state: PersistedPaperState): void {
   }
 }
 
-const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'arbitrage', label: 'Arbitrage Trading', icon: Radar },
-  { id: 'vibe-trading', label: 'Vibe-Trading', icon: Layers },
-  { id: 'paper-trading', label: 'PAPER Trading', icon: Wallet },
-  { id: 'live-trading', label: 'LIVE Trading', icon: ShieldAlert },
-  { id: 'portfolio-risk', label: 'Portfolio & Risk', icon: ShieldCheck },
-  { id: 'trade-history', label: 'Trade History', icon: History },
-  { id: 'settings', label: 'Settings', icon: Settings },
-];
+type PrimarySection = 'trading-bot' | 'arbitrage' | 'grok-bot' | 'compare' | 'portfolio';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [primarySection, setPrimarySection] = useState<PrimarySection>('trading-bot');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<'trading' | 'arbitrage' | 'live' | 'backup'>('trading');
+  const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
+  const [emergencyBusy, setEmergencyBusy] = useState(false);
 
-  // Dual-bot platform state: Vibe-Trading + optional LIVE control plane
+  // Three-engine platform state: Vibe-Trading, Arbitrage, Grok Bot + optional LIVE control plane
   const [vibeState, setVibeState] = useState<VibePaperState | null>(null);
   const [vibeStatus, setVibeStatus] = useState<VibeRepoStatus | null>(null);
+  const [grokState, setGrokState] = useState<GrokPaperState | null>(null);
   const [liveStatus, setLiveStatus] = useState<LiveAllStatus | null>(null);
-  const [newSymbolInput, setNewSymbolInput] = useState('');
-  const [symbolMsg, setSymbolMsg] = useState<string | null>(null);
-  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  // Retain activeTab setter compatibility for internal callbacks
+  const [, setActiveTab] = useState<TabId>('vibe-trading');
 
   useEffect(() => {
     let active = true;
     const syncPlatform = async () => {
       try {
-        const [vs, vr, ls] = await Promise.all([
+        const [vs, vr, gs, ls] = await Promise.all([
           fetchVibePaperState().catch(() => null),
           fetchVibeStatus(false).catch(() => null),
+          fetchGrokPaperState().catch(() => null),
           fetchLiveStatus().catch(() => null),
         ]);
         if (!active) return;
         if (vs) setVibeState(vs);
         if (vr) setVibeStatus(vr);
+        if (gs) setGrokState(gs);
         if (ls) setLiveStatus(ls);
       } catch {
         // Keep UI responsive during transient network hiccups
@@ -245,10 +229,12 @@ export default function App() {
     const timer = window.setInterval(() => {
       void Promise.all([
         fetchVibePaperState().catch(() => null),
+        fetchGrokPaperState().catch(() => null),
         fetchLiveStatus().catch(() => null),
-      ]).then(([vs, ls]) => {
+      ]).then(([vs, gs, ls]) => {
         if (!active) return;
         if (vs) setVibeState(vs);
+        if (gs) setGrokState(gs);
         if (ls) setLiveStatus(ls);
       });
     }, 10_000);
@@ -1635,35 +1621,53 @@ export default function App() {
     setRiskChecks((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleSelectTab = (tab: TabId) => {
-    setActiveTab(tab);
-    setMobileMenuOpen(false);
-  };
-
-  const handleJumpToSection = (sectionId: string) => {
-    setActiveTab('overview');
-    setMobileMenuOpen(false);
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        const el = document.getElementById(sectionId);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 40);
-    });
+  const openSettings = (section: 'trading' | 'arbitrage' | 'live' | 'backup' = 'trading') => {
+    setSettingsInitialSection(section);
+    setSettingsOpen(true);
   };
 
   const handleGlobalEmergencyStop = async () => {
+    setEmergencyBusy(true);
     handleKillSwitch();
     try {
       const res = await triggerGlobalEmergencyStop('Global emergency stop triggered from UI');
       setLiveStatus(res.live);
       setVibeState(res.vibe_trading);
+      if (res.grok_bot && typeof res.grok_bot === 'object') {
+        setGrokState(res.grok_bot as GrokPaperState);
+      }
     } catch {
       // Client-side kill switch already halted local scanning
+    } finally {
+      setEmergencyBusy(false);
+      setEmergencyModalOpen(false);
     }
   };
 
-  const activeTabLabel = TABS.find((t) => t.id === activeTab)?.label ?? 'Overview';
   const liveAnyArmed = Boolean(liveStatus?.arbitrage.armed || liveStatus?.vibe_trading.armed);
+  const botStatus =
+    primarySection === 'grok-bot'
+      ? (grokState?.status ?? 'stopped')
+      : (vibeState?.status ?? 'stopped');
+  const botStatusColor =
+    botStatus === 'running'
+      ? 'text-[#34d399]'
+      : botStatus === 'paused'
+        ? 'text-[#fbbf24]'
+        : botStatus === 'emergency_stopped'
+          ? 'text-[#f87171]'
+          : 'text-[#8b95a5]';
+  const botStatusDot =
+    botStatus === 'running'
+      ? 'bg-[#34d399]'
+      : botStatus === 'paused'
+        ? 'bg-[#fbbf24]'
+        : botStatus === 'emergency_stopped'
+          ? 'bg-[#f87171]'
+          : 'bg-[#5f6878]';
+
+  const backendConnected = vibeState !== null || botMeta.connected;
+
   const arbScannerState: ScannerConnectionState = botMeta.botRunning
     ? serverScannerState
     : lastError
@@ -1672,76 +1676,56 @@ export default function App() {
         ? 'connected'
         : 'disconnected';
 
-  const topNavItems: Array<{ id: TabId | 'markets'; label: string }> = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'markets', label: 'Markets' },
-    { id: 'arbitrage', label: 'Arbitrage' },
-    { id: 'vibe-trading', label: 'Vibe-Trading' },
-    { id: 'paper-trading', label: 'Paper' },
-    { id: 'portfolio-risk', label: 'Portfolio' },
-    { id: 'trade-history', label: 'History' },
-    { id: 'settings', label: 'Settings' },
-  ];
-
   return (
-    <div className="min-h-screen flex flex-col bg-black text-white">
-      <GlobalBanner />
-
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Institutional Full-Width Top Navigation Command Bar */}
-        <header className="sticky top-0 z-30 h-14 bg-[#080B10]/95 backdrop-blur-md border-b border-white/10">
-          <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen((o) => !o)}
-                className="lg:hidden p-2 -ml-2 border border-transparent text-white/75 hover:text-white hover:border-white/15 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#AFDDFF]"
-                aria-label="Toggle navigation menu"
-                aria-expanded={mobileMenuOpen}
-              >
-                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectTab('overview')}
-                className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#AFDDFF]"
-              >
-                <span className="w-6 h-6 bg-[#0D121A] border border-white/20 flex items-center justify-center text-[#AFDDFF] font-semibold text-[11px] font-mono">
-                  A
-                </span>
-                <span className="text-sm font-semibold tracking-[0.14em] uppercase text-white font-display">
-                  ARB LAB
-                </span>
-              </button>
-            </div>
-
-            <nav
-              aria-label="Primary navigation"
-              className="hidden lg:flex items-center gap-5 xl:gap-6 min-w-0"
+    <div className="min-h-screen flex flex-col bg-[#090b0e] text-[#eceff4]">
+      {/* Compact ALV3 Institutional Header */}
+      <header className="sticky top-0 z-30 h-14 bg-[#090b0e]/95 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="max-w-[1680px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          {/* Brand + ONLY 2 Primary Navigation Sections */}
+          <div className="flex items-center gap-6 sm:gap-8 min-w-0">
+            <button
+              type="button"
+              onClick={() => setPrimarySection('trading-bot')}
+              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#58a6ff]"
             >
-              {topNavItems.map((item) => {
-                const isMarketAnchor = item.id === 'markets';
-                const active = !isMarketAnchor && activeTab === item.id;
+              <span className="w-6 h-6 rounded bg-[#141921] border border-white/[0.14] flex items-center justify-center text-[#58a6ff] font-semibold text-[11px] font-mono">
+                A
+              </span>
+              <span className="text-[14px] font-semibold tracking-[0.08em] text-[#eceff4] font-display">
+                ALV3
+              </span>
+            </button>
+
+            <nav aria-label="Primary navigation" className="flex items-center gap-1 sm:gap-2 overflow-x-auto thin-scrollbar">
+              {(
+                [
+                  { id: 'trading-bot', label: 'Vibe Trading' },
+                  { id: 'grok-bot', label: 'Grok Bot' },
+                  { id: 'compare', label: 'Compare' },
+                  { id: 'arbitrage', label: 'Arbitrage Trading' },
+                  { id: 'portfolio', label: 'Portfolio' },
+                ] as const
+              ).map((item) => {
+                const active = primarySection === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() =>
-                      isMarketAnchor
-                        ? handleJumpToSection('markets')
-                        : handleSelectTab(item.id as TabId)
-                    }
+                    onClick={() => {
+                      setPrimarySection(item.id);
+                      if (item.id === 'trading-bot' || item.id === 'arbitrage') {
+                        setActiveTab(item.id === 'trading-bot' ? 'vibe-trading' : 'arbitrage');
+                      }
+                    }}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative h-14 inline-flex items-center text-[11px] uppercase tracking-[0.13em] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#AFDDFF] ${
-                      active
-                        ? 'text-[#AFDDFF]'
-                        : 'text-white/55 hover:text-white'
+                    className={`relative h-14 px-2.5 sm:px-3 inline-flex items-center text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#58a6ff] ${
+                      active ? 'text-[#eceff4]' : 'text-[#8b95a5] hover:text-[#eceff4]'
                     }`}
                   >
                     {item.label}
                     {active && (
                       <span
-                        className="absolute bottom-0 left-0 right-0 h-[1px] bg-[#AFDDFF]"
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-[#58a6ff]"
                         aria-hidden="true"
                       />
                     )}
@@ -1749,420 +1733,259 @@ export default function App() {
                 );
               })}
             </nav>
-
-            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleSelectTab('live-trading')}
-                title="Open LIVE Trading safety controls"
-                className={`hidden md:inline-flex items-center gap-2 px-2.5 py-1.5 border text-[10px] font-mono uppercase tracking-[0.1em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#AFDDFF] ${
-                  liveAnyArmed
-                    ? 'border-amber-400/50 bg-amber-400/10 text-amber-300 hover:bg-amber-400/15'
-                    : activeTab === 'live-trading'
-                      ? 'border-[#AFDDFF]/50 bg-[#0D121A] text-[#AFDDFF]'
-                      : 'border-white/15 bg-[#0D121A] text-white/75 hover:border-white/30 hover:text-white'
-                }`}
-              >
-                <span className={liveAnyArmed ? 'text-amber-300' : 'text-[#AFDDFF]'}>
-                  PAPER
-                </span>
-                <span className="text-white/25">/</span>
-                <span>{liveAnyArmed ? 'LIVE ARMED' : 'LIVE OFF'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleGlobalEmergencyStop();
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-[10px] font-mono uppercase tracking-[0.1em] font-medium text-rose-300 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400"
-              >
-                <AlertOctagon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Emergency Stop</span>
-                <span className="sm:hidden">Stop</span>
-              </button>
-            </div>
           </div>
-        </header>
 
-        {/* Mobile / Tablet Navigation Drawer */}
-        {mobileMenuOpen && (
-          <nav
-            aria-label="Mobile navigation"
-            className="lg:hidden border-b border-white/10 bg-[#080B10] px-4 py-3 space-y-3"
-          >
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {TABS.map((tab) => {
-                const active = activeTab === tab.id;
-                const Icon = tab.icon;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectTab(tab.id)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`inline-flex items-center gap-2 px-3 py-2.5 border text-[11px] font-medium uppercase tracking-[0.06em] transition-colors ${
-                      active
-                        ? 'bg-[#0D121A] border-[#AFDDFF]/40 text-[#AFDDFF]'
-                        : 'border-white/10 text-white/65 hover:text-white hover:border-white/25'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-mono text-white/55">
-              <button
-                type="button"
-                onClick={() => handleJumpToSection('markets')}
-                className="hover:text-[#AFDDFF] transition-colors"
-              >
-                Markets
-              </button>
-              <button
-                type="button"
-                onClick={() => handleJumpToSection('engines')}
-                className="hover:text-[#AFDDFF] transition-colors"
-              >
-                Engines
-              </button>
-              <button
-                type="button"
-                onClick={() => handleJumpToSection('system-health')}
-                className="hover:text-[#AFDDFF] transition-colors"
-              >
-                System Health
-              </button>
-              <span className="ml-auto text-white/40 uppercase">
-                {liveAnyArmed ? 'LIVE ARMED' : 'LIVE DISARMED'}
+          {/* Compact Status & Utility Controls */}
+          <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+            {/* Bot status */}
+            <div className="hidden lg:flex items-center gap-1.5 text-[11px] font-mono whitespace-nowrap">
+              <span className={`w-1.5 h-1.5 rounded-full ${botStatusDot}`} aria-hidden="true" />
+              <span className={botStatusColor}>
+                {botStatus.replace('_', ' ').toUpperCase()}
               </span>
             </div>
-          </nav>
+
+            {/* PAPER / LIVE mode indicator */}
+            <button
+              type="button"
+              onClick={() => openSettings('live')}
+              title="View trading mode and LIVE safety locks"
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-mono font-semibold tracking-wide whitespace-nowrap shrink-0 transition-colors ${
+                liveAnyArmed
+                  ? 'border-[#fbbf24]/40 bg-[#fbbf24]/10 text-[#fbbf24]'
+                  : 'border-[#58a6ff]/30 bg-[#58a6ff]/10 text-[#58a6ff] hover:bg-[#58a6ff]/15'
+              }`}
+            >
+              {liveAnyArmed ? 'LIVE' : 'PAPER'}
+            </button>
+
+            {/* Connection status */}
+            <div
+              className="hidden md:flex items-center gap-1.5 text-[11px] text-[#8b95a5] whitespace-nowrap"
+              title={backendConnected ? 'Connected to server backend' : 'Connecting to backend'}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${backendConnected ? 'bg-[#34d399]' : 'bg-[#f87171]'}`}
+                aria-hidden="true"
+              />
+              <span>{backendConnected ? 'Connected' : 'Offline'}</span>
+            </div>
+
+            {/* Settings trigger */}
+            <button
+              type="button"
+              onClick={() => openSettings(primarySection === 'arbitrage' ? 'arbitrage' : 'trading')}
+              className="p-2 rounded-md text-[#8b95a5] hover:text-[#eceff4] hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#58a6ff]"
+              aria-label="Open settings"
+              title="Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
+            {/* Compact Emergency Stop */}
+            <button
+              type="button"
+              onClick={() => setEmergencyModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#f87171]/30 bg-[#f87171]/10 hover:bg-[#f87171]/20 text-[11px] font-medium text-[#fca5a5] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#f87171]"
+              aria-label="Emergency Stop"
+              title="Emergency Stop"
+            >
+              <AlertOctagon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Stop</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-5 min-w-0">
+        {primarySection === 'trading-bot' && (
+          <VibeTradingTab
+            vibeState={vibeState}
+            vibeStatus={vibeStatus}
+            arbTrades={paperTrades}
+            onUpdateVibeState={setVibeState}
+            onUpdateVibeStatus={setVibeStatus}
+          />
         )}
 
-        {/* Active Section Content */}
-        <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 min-w-0">
-          {activeTab !== 'overview' && (
-            <div className="mb-5 pb-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleSelectTab('overview')}
-                  className="text-white/45 hover:text-[#AFDDFF] uppercase tracking-[0.1em] transition-colors"
-                >
-                  Command Centre
-                </button>
-                <span className="text-white/25">/</span>
-                <span className="text-white uppercase tracking-[0.1em]">
-                  {activeTabLabel}
-                </span>
-              </div>
-              <span className="text-white/40 uppercase tracking-[0.08em]">
-                Arbitrage {botMeta.botRunning && !paperConfig.paused ? 'ON' : paperConfig.paused ? 'PAUSED' : 'IDLE'}
-                {' · '}
-                Vibe {(vibeState?.status ?? 'STOPPED').toUpperCase()}
-              </span>
-            </div>
-          )}
-
-          {activeTab === 'overview' && (
-            <CommandCentreOverview
-              arbScannerState={arbScannerState}
-              arbBotRunning={botMeta.botRunning || (isRunning && !killSwitchTriggered)}
-              arbPaused={paperConfig.paused}
-              arbConnected={botMeta.connected}
-              arbLastBlock={lastBlock}
-              arbLastSuccessAt={lastSuccessAt}
-              arbRefEthPrice={refEthPriceUsdc}
-              arbRows={latestRows}
-              arbTrades={paperTrades}
-              arbBalanceWeth={paperStats.currentBalanceWeth}
-              arbNetWeth={paperStats.realisedTotalWeth}
-              arbValidScanCount={validScanCount}
-              arbOpportunityCount={opportunityCount}
-              arbShadowCount={shadowSimulations.length}
-              vibeState={vibeState}
-              vibeStatus={vibeStatus}
-              liveStatus={liveStatus}
-              onUpdateVibeState={setVibeState}
-              onNavigate={handleSelectTab}
-              onGlobalEmergencyStop={handleGlobalEmergencyStop}
-            />
-          )}
-
-            {activeTab === 'arbitrage' && (
-              <ArbitrageTab
-                scannerView={
-                  <ScannerTab
-                    settings={settings}
-                    connectionMode={connectionMode}
-                    isRunning={isRunning && !killSwitchTriggered}
-                    isScanning={isScanning}
-                    isTestingRpc={isTestingRpc}
-                    rpcTestResult={rpcTestResult}
-                    verifiedChainId={verifiedChainId}
-                    failedScanCount={failedScanCount}
-                    lastError={lastError}
-                    wsNote={wsNote}
-                    lastBlock={lastBlock}
-                    lastGasGwei={lastGasGwei}
-                    lastTrigger={lastTrigger}
-                    lastSuccessAt={lastSuccessAt}
-                    poolSnapshots={poolSnapshots}
-                    discoveredPools={discoveredPools}
-                    blockConsistency={blockConsistency}
-                    balancerFeePct={balancerFeePct}
-                    refEthPriceUsdc={refEthPriceUsdc}
-                    optimalSizeWeth={optimalSizeWeth}
-                    scans={scans}
-                    latestRows={latestRows}
-                    opportunityHistory={opportunityHistory}
-                    simulatedRowIds={simulatedRowIds}
-                    onToggleRun={() => {
-                      if (killSwitchTriggered) return;
-                      setIsRunning((prev) => !prev);
-                    }}
-                    onManualScan={() => {
-                      if (killSwitchTriggered) return;
-                      void executeScan('Manual', undefined, true);
-                    }}
-                    onTestRpc={() => {
-                      void handleTestRpc();
-                    }}
-                    onSimulateTrade={handleSimulateTrade}
-                    onOpenSettings={() => handleSelectTab('settings')}
-                  />
-                }
-                shadowView={
-                  <ShadowTab
-                    config={shadowConfig}
-                    meta={shadowMeta}
-                    simulations={shadowSimulations}
-                    latestRows={latestRows}
-                    scannerState={arbScannerState}
-                    lastSuccessAt={lastSuccessAt}
-                    lastBlock={lastBlock}
-                    isRunning={isRunning && !killSwitchTriggered}
-                    botConnected={botMeta.connected}
-                    onChangeConfig={handleChangeShadowConfig}
-                    onStartAuto={handleStartAutoShadow}
-                    onStopAuto={handleStopAutoShadow}
-                    onSimulateBest={handleSimulateBestShadow}
-                    onRunDeliberateTest={handleRunShadowDeliberateTest}
-                    onClearHistory={handleClearShadowHistory}
-                    errorMessage={shadowError}
-                  />
-                }
-                analyticsView={
-                  <AnalyticsTab
-                    shadowSimulations={shadowSimulations}
-                    paperTrades={paperTrades}
-                    paperConfig={paperConfig}
-                    paperStats={paperStats}
-                  />
-                }
-              />
-            )}
-
-            {activeTab === 'vibe-trading' && (
-              <VibeTradingTab
-                vibeState={vibeState}
-                vibeStatus={vibeStatus}
-                onUpdateVibeState={setVibeState}
-                onUpdateVibeStatus={setVibeStatus}
-              />
-            )}
-
-            {activeTab === 'paper-trading' && (
-              <DualPaperTab
-                arbNetUsd={
-                  paperStats.realisedTotalUsdc !== null
-                    ? paperStats.realisedTotalUsdc
-                    : refEthPriceUsdc !== null
-                      ? paperStats.realisedTotalWeth * refEthPriceUsdc
-                      : null
-                }
-                arbTradesCount={paperTrades.length}
-                vibeState={vibeState}
-                onUpdateVibeState={setVibeState}
-                arbPaperView={
-                  <PaperTab
-                    config={paperConfig}
-                    stats={paperStats}
-                    trades={paperTrades}
-                    isScannerRunning={isRunning && !killSwitchTriggered}
-                    botMeta={botMeta}
-                    hasServerRpc={hasServerRpc}
-                    onChangeConfig={handleChangePaperConfig}
-                    onChangeBotConfig={handleChangeBotConfig}
-                    onStartValidation={handleStartPaperValidation}
-                    onStopValidation={handleStopPaperValidation}
-                    onResetPaper={handleResetPaper}
-                  />
-                }
-              />
-            )}
-
-            {activeTab === 'live-trading' && (
-              <DualLiveTab
-                liveStatus={liveStatus}
-                onUpdateLiveStatus={setLiveStatus}
-              />
-            )}
-
-            {activeTab === 'portfolio-risk' && (
-              <DualPortfolioRiskTab
-                arbBalanceWeth={paperStats.currentBalanceWeth}
-                arbNetWeth={paperStats.realisedTotalWeth}
+        {primarySection === 'arbitrage' && (
+          <ArbitrageTab
+            scannerView={
+              <ScannerTab
+                settings={settings}
+                connectionMode={connectionMode}
+                isRunning={isRunning && !killSwitchTriggered}
+                isScanning={isScanning}
+                isTestingRpc={isTestingRpc}
+                rpcTestResult={rpcTestResult}
+                verifiedChainId={verifiedChainId}
+                failedScanCount={failedScanCount}
+                lastError={lastError}
+                wsNote={wsNote}
+                lastBlock={lastBlock}
+                lastGasGwei={lastGasGwei}
+                lastTrigger={lastTrigger}
+                lastSuccessAt={lastSuccessAt}
+                poolSnapshots={poolSnapshots}
+                discoveredPools={discoveredPools}
+                blockConsistency={blockConsistency}
+                balancerFeePct={balancerFeePct}
                 refEthPriceUsdc={refEthPriceUsdc}
-                arbPaused={paperConfig.paused}
-                vibeState={vibeState}
-                liveStatus={liveStatus}
-                onUpdateVibeState={setVibeState}
+                optimalSizeWeth={optimalSizeWeth}
+                scans={scans}
+                latestRows={latestRows}
+                opportunityHistory={opportunityHistory}
+                simulatedRowIds={simulatedRowIds}
+                onToggleRun={() => {
+                  if (killSwitchTriggered) return;
+                  setIsRunning((prev) => !prev);
+                }}
+                onManualScan={() => {
+                  if (killSwitchTriggered) return;
+                  void executeScan('Manual', undefined, true);
+                }}
+                onTestRpc={() => {
+                  void handleTestRpc();
+                }}
+                onSimulateTrade={handleSimulateTrade}
+                onOpenSettings={() => openSettings('arbitrage')}
               />
-            )}
+            }
+            shadowView={
+              <ShadowTab
+                config={shadowConfig}
+                meta={shadowMeta}
+                simulations={shadowSimulations}
+                latestRows={latestRows}
+                scannerState={arbScannerState}
+                lastSuccessAt={lastSuccessAt}
+                lastBlock={lastBlock}
+                isRunning={isRunning && !killSwitchTriggered}
+                botConnected={botMeta.connected}
+                onChangeConfig={handleChangeShadowConfig}
+                onStartAuto={handleStartAutoShadow}
+                onStopAuto={handleStopAutoShadow}
+                onSimulateBest={handleSimulateBestShadow}
+                onRunDeliberateTest={handleRunShadowDeliberateTest}
+                onClearHistory={handleClearShadowHistory}
+                errorMessage={shadowError}
+              />
+            }
+            paperView={
+              <PaperTab
+                config={paperConfig}
+                stats={paperStats}
+                trades={paperTrades}
+                isScannerRunning={isRunning && !killSwitchTriggered}
+                botMeta={botMeta}
+                hasServerRpc={hasServerRpc}
+                onChangeConfig={handleChangePaperConfig}
+                onChangeBotConfig={handleChangeBotConfig}
+                onStartValidation={handleStartPaperValidation}
+                onStopValidation={handleStopPaperValidation}
+                onResetPaper={handleResetPaper}
+              />
+            }
+            analyticsView={
+              <AnalyticsTab
+                shadowSimulations={shadowSimulations}
+                paperTrades={paperTrades}
+                paperConfig={paperConfig}
+                paperStats={paperStats}
+              />
+            }
+          />
+        )}
 
-            {activeTab === 'trade-history' && (
-              <DualTradeHistoryTab arbTrades={paperTrades} vibeState={vibeState} />
-            )}
+        {primarySection === 'grok-bot' && (
+          <GrokBotTab
+            grokState={grokState}
+            onUpdateGrokState={setGrokState}
+          />
+        )}
 
-            {activeTab === 'settings' && (
-              <div className="space-y-6">
-                <div className="bg-[#080B10] border border-white/10 p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-sm font-semibold text-white">
-                        Vibe-Trading — Tracked Markets
-                      </h2>
-                      <p className="text-xs text-white/55">
-                        Add spot/perp pairs supported by Binance, OKX, or Bybit (e.g. ARBUSDT, AVAXUSDT, LINKUSDT).
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={newSymbolInput}
-                        onChange={(e) => setNewSymbolInput(e.target.value)}
-                        placeholder="ARBUSDT"
-                        className="bg-black border border-white/15 px-3 py-1.5 text-xs text-white font-mono w-32 focus:outline-none focus:border-[#AFDDFF]/60"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const sym = newSymbolInput.trim().toUpperCase();
-                          if (!sym) return;
-                          void addVibeSymbol(sym)
-                            .then((r) => {
-                              setNewSymbolInput('');
-                              setVibeState(r.state);
-                              setSymbolMsg(`Added ${sym} (${r.symbols.length} tracked).`);
-                            })
-                            .catch((err) =>
-                              setSymbolMsg(err instanceof Error ? err.message : String(err))
-                            );
-                        }}
-                        className="px-3 py-1.5 bg-[#AFDDFF] hover:bg-[#C8E8FF] text-xs font-medium text-black transition-colors"
-                      >
-                        Add Market
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(vibeState?.symbols ?? ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']).map(
-                      (sym) => (
-                        <span
-                          key={sym}
-                          className="px-2.5 py-1 border border-white/10 bg-[#0D121A] font-mono text-[11px] text-white/75"
-                        >
-                          {sym}
-                        </span>
-                      )
-                    )}
-                  </div>
-                  {symbolMsg && <p className="text-xs text-[#AFDDFF]">{symbolMsg}</p>}
-                </div>
+        {primarySection === 'compare' && <StrategyComparisonTab />}
 
-                <div className="bg-[#080B10] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div className="space-y-1">
-                    <h2 className="text-sm font-semibold text-white">
-                      Persisted State Backup &amp; External FastAPI Backend
-                    </h2>
-                    <p className="text-xs text-white/55">
-                      Snapshot all server JSON files in <span className="font-mono text-white/80">data/</span> before manual changes. For full upstream Vibe-Trading FastAPI/Python execution, run{' '}
-                      <span className="font-mono text-white/80">docker compose -f docker-compose.vibe.yml up --build</span>.
-                    </p>
-                    {backupMsg && <p className="text-xs text-emerald-400">{backupMsg}</p>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBackupMsg(null);
-                      void triggerDataBackup()
-                        .then((r) =>
-                          setBackupMsg(
-                            `Backed up ${r.backupsCreated.length} file(s) (${r.dataFiles.length} total in data/).`
-                          )
-                        )
-                        .catch((err) =>
-                          setBackupMsg(err instanceof Error ? err.message : String(err))
-                        );
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/15 bg-[#0D121A] hover:border-white/30 text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <DatabaseBackup className="w-3.5 h-3.5" aria-hidden="true" />
-                    Backup Data
-                  </button>
-                </div>
+        {primarySection === 'portfolio' && (
+          <PortfolioOverviewTab
+            onNavigate={(target) => {
+              if (target === 'vibe') setPrimarySection('trading-bot');
+              else if (target === 'arbitrage') setPrimarySection('arbitrage');
+              else setPrimarySection('grok-bot');
+            }}
+          />
+        )}
+      </main>
 
-                <SettingsTab
-                  settings={settings}
-                  onChangeSettings={setSettings}
-                  shadowConfig={shadowConfig}
-                  shadowMeta={shadowMeta}
-                  onChangeShadowConfig={handleChangeShadowConfig}
-                  onStartAutoShadow={handleStartAutoShadow}
-                  onStopAutoShadow={handleStopAutoShadow}
-                  botMeta={botMeta}
-                  hasServerRpc={hasServerRpc}
-                  connectionMode={connectionMode}
-                  verifiedChainId={verifiedChainId}
-                  lastBlock={lastBlock}
-                  lastSuccessAt={lastSuccessAt}
-                  lastError={lastError}
-                  blockConsistency={blockConsistency}
-                  isTestingRpc={isTestingRpc}
-                  rpcTestResult={rpcTestResult}
-                  onTestRpc={() => {
-                    void handleTestRpc();
-                  }}
-                  onChangeBotConfig={handleChangeBotConfig}
-                  isScannerRunning={isRunning && !killSwitchTriggered}
-                  onStartValidation={handleStartPaperValidation}
-                  onStopValidation={handleStopPaperValidation}
-                  paperStats={paperStats}
-                  riskChecks={riskChecks}
-                  onToggleRisk={handleToggleRisk}
-                  onResetRisks={() => setRiskChecks({})}
-                  thresholds={thresholds}
-                  hardLimits={hardLimits}
-                  killSwitchTriggered={killSwitchTriggered}
-                  onChangeThresholds={setThresholds}
-                  onChangeHardLimits={setHardLimits}
-                  onKillSwitch={handleKillSwitch}
-                  onResetKillSwitch={handleResetKillSwitch}
-                />
-              </div>
-            )}
-        </main>
+      <footer className="border-t border-white/[0.06] bg-[#090b0e] mt-auto">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5f6878]">
+          <span>ALV3 · Quantitative Trading Platform</span>
+          <span>{liveAnyArmed ? 'LIVE safety override armed' : 'PAPER simulation active · Not financial advice'}</span>
+        </div>
+      </footer>
 
-        <footer className="border-t border-white/10 bg-[#080B10] mt-auto">
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] font-mono text-white/40">
-            <p>ARB LAB · Institutional AI Trading &amp; Portfolio Intelligence Command Centre</p>
-            <p>PAPER mode default · LIVE execution disarmed · AutoHedge Director→Execution invariant</p>
-          </div>
-        </footer>
-      </div>
+      <Alv3SettingsOverlay
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        initialSection={settingsInitialSection}
+        vibeState={vibeState}
+        vibeStatus={vibeStatus}
+        liveStatus={liveStatus}
+        onUpdateVibeState={setVibeState}
+        onUpdateVibeStatus={setVibeStatus}
+        onUpdateLiveStatus={setLiveStatus}
+        arbitrageSettingsView={
+          <SettingsTab
+            settings={settings}
+            onChangeSettings={setSettings}
+            shadowConfig={shadowConfig}
+            shadowMeta={shadowMeta}
+            onChangeShadowConfig={handleChangeShadowConfig}
+            onStartAutoShadow={handleStartAutoShadow}
+            onStopAutoShadow={handleStopAutoShadow}
+            botMeta={botMeta}
+            hasServerRpc={hasServerRpc}
+            connectionMode={connectionMode}
+            verifiedChainId={verifiedChainId}
+            lastBlock={lastBlock}
+            lastSuccessAt={lastSuccessAt}
+            lastError={lastError}
+            blockConsistency={blockConsistency}
+            isTestingRpc={isTestingRpc}
+            rpcTestResult={rpcTestResult}
+            onTestRpc={() => {
+              void handleTestRpc();
+            }}
+            onChangeBotConfig={handleChangeBotConfig}
+            isScannerRunning={isRunning && !killSwitchTriggered}
+            onStartValidation={handleStartPaperValidation}
+            onStopValidation={handleStopPaperValidation}
+            paperStats={paperStats}
+            riskChecks={riskChecks}
+            onToggleRisk={handleToggleRisk}
+            onResetRisks={() => setRiskChecks({})}
+            thresholds={thresholds}
+            hardLimits={hardLimits}
+            killSwitchTriggered={killSwitchTriggered}
+            onChangeThresholds={setThresholds}
+            onChangeHardLimits={setHardLimits}
+            onKillSwitch={handleKillSwitch}
+            onResetKillSwitch={handleResetKillSwitch}
+          />
+        }
+      />
+
+      <ConfirmModal
+        open={emergencyModalOpen}
+        title="Trigger global Emergency Stop?"
+        description="This immediately pauses Arbitrage scanning, halts Vibe Trading and Grok Bot PAPER execution, and ensures LIVE execution locks remain halted."
+        confirmLabel="Emergency Stop"
+        tone="danger"
+        busy={emergencyBusy}
+        onConfirm={() => void handleGlobalEmergencyStop()}
+        onCancel={() => setEmergencyModalOpen(false)}
+      />
     </div>
   );
 }

@@ -5,29 +5,48 @@
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-obsidian: #000000;
-  --color-surface-primary: #080b10;
-  --color-surface-secondary: #0d121a;
-  --color-ice: #afddff;
-  --color-ice-hover: #c8e8ff;
+  /* Institutional dark charcoal palette */
+  --color-canvas: #090b0e;
+  --color-surface: #0f1318;
+  --color-surface-elevated: #141921;
+  --color-surface-hover: #181f29;
+  --color-hairline: rgba(255, 255, 255, 0.08);
+  --color-hairline-strong: rgba(255, 255, 255, 0.14);
+  --color-ink-primary: #eceff4;
+  --color-ink-secondary: #8b95a5;
+  --color-ink-muted: #5f6878;
+  --color-accent: #58a6ff;
+  --color-accent-hover: #79b8ff;
+  --color-positive: #34d399;
+  --color-negative: #f87171;
+  --color-warning: #fbbf24;
 
-  --color-terminal-bg: #080b10;
-  --color-terminal-surface: #0d121a;
-  --color-terminal-elevated: #121a26;
-  --color-terminal-border: rgba(255, 255, 255, 0.1);
-  --color-terminal-ice: #afddff;
+  /* Legacy token aliases for existing components */
+  --color-obsidian: #090b0e;
+  --color-surface-primary: #0f1318;
+  --color-surface-secondary: #141921;
+  --color-ice: #58a6ff;
+  --color-ice-hover: #79b8ff;
+
+  --color-terminal-bg: #090b0e;
+  --color-terminal-surface: #0f1318;
+  --color-terminal-elevated: #141921;
+  --color-terminal-border: rgba(255, 255, 255, 0.08);
+  --color-terminal-ice: #58a6ff;
 }
 
 @layer base {
   html {
     color-scheme: dark;
-    background-color: #000000;
+    background-color: #090b0e;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #000000;
-    color: #ffffff;
+    background-color: #090b0e;
+    color: #eceff4;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4 {
@@ -37,6 +56,12 @@
 
   input, select, textarea {
     color-scheme: dark;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
   }
 }
 
@@ -58,13 +83,13 @@
 
 .thin-scrollbar::-webkit-scrollbar-thumb,
 .dark-scrollbar::-webkit-scrollbar-thumb {
-  background: #24334d;
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 3px;
 }
 
 .thin-scrollbar::-webkit-scrollbar-thumb:hover,
 .dark-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #334769;
+  background: rgba(255, 255, 255, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {

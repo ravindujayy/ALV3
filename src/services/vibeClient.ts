@@ -1253,7 +1253,7 @@ export const clearEmergencyLiveBot = (bot: 'arbitrage' | 'vibe_trading') =>
   });
 
 export const triggerGlobalEmergencyStop = (reason: string) =>
-  reqJson<{ ok: boolean; live: LiveAllStatus; vibe_trading: VibePaperState }>('/api/platform/emergency-stop', {
+  reqJson<{ ok: boolean; live: LiveAllStatus; vibe_trading: VibePaperState; grok_bot?: unknown }>('/api/platform/emergency-stop', {
     method: 'POST',
     body: JSON.stringify({ reason }),
   });

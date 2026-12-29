@@ -55,6 +55,9 @@ test('EMA200-filtered strategy remains selectable and includes slope confirmatio
   assert.equal(rule.strategyId, 'grok_atr_ema200');
   assert.notEqual(rule.strategyId, 'grok_atr_breakout');
   assert.equal(rule.parameters?.emaSlopeLookback, 10);
+  assert.equal(rule.parameters?.adxPeriod, 14);
+  assert.equal(rule.parameters?.adxMin, 22);
+  assert.equal(rule.parameters?.breakoutAtrBuffer, 0.15);
   assert.equal(rule.parameters?.riskPerTradePct, 0.5);
 });
 

@@ -66,7 +66,7 @@ describe('research proposal validation (research-only)', () => {
   });
 
   it('rejects stale, expired, future and chronologically inconsistent timestamps', () => {
-    const stale = validateResearchProposal(validProposal({ generatedAt: NOW - 60 * 60_000 }), { now: NOW });
+    const stale = validateResearchProposal(validProposal({ generatedAt: NOW - 60 * 60_000, observedAt: NOW - 61 * 60_000, dataTimestamp: NOW - 62 * 60_000 }), { now: NOW });
     assert.equal(stale.ok, false);
     if (!stale.ok) assert.equal(stale.code, 'STALE_PROPOSAL');
 

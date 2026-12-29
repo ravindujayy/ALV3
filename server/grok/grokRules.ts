@@ -1,5 +1,6 @@
 import { computeEMA, computeRSI, computeSMA } from '../ai/indicators.ts';
 import type { OhlcvCandle } from '../../src/aiTypes.ts';
+import { computeAtrChannelSignals, type AtrChannelParams } from './grokValidationEngine.ts';
 
 export type EpistemicCategory = 'VERIFIED' | 'INFERRED' | 'HYPOTHESIS' | 'UNAVAILABLE';
 
@@ -7,6 +8,7 @@ export type GrokExecutableStrategyId =
   | 'grok_trend_momentum'
   | 'grok_rsi_pullback'
   | 'grok_atr_breakout'
+  | 'grok_atr_ema200'
   | 'grok_mean_reversion';
 
 export interface GrokRuleDefinition {
@@ -85,6 +87,18 @@ export const GROK_RULE_CATALOG: GrokRuleDefinition[] = [
     summary: 'Enters when price breaks the prior 20-bar high/low accompanied by an ATR(14) expansion relative to its 30-bar baseline.',
     evidenceNote: 'Experimental hypothesis designed to test whether breakout momentum persists after crypto perp/spot taker fees.',
     parameters: { channelPeriod: 20, atrPeriod: 14 },
+    defaultStopLossPct: 2.5,
+    defaultTakeProfitPct: 5.0,
+  },
+  {
+    id: 'grok_atr_ema200',
+    name: 'ATR Channel Breakdown + EMA200',
+    category: 'HYPOTHESIS',
+    executable: true,
+    strategyId: 'grok_atr_ema200',
+    summary: 'Trades 20-bar channel breakouts only during EMA200-aligned trends, with ATR(14) volatility expansion confirmation. Uses a 2x ATR stop and 0.5% equity risk sizing in backtests.',
+    evidenceNote: 'Uses the same causal ATR validation engine as Research Lab variant atr_ema200_trend. Historical validation is not a profitability guarantee.',
+    parameters: { channelPeriod: 20, atrPeriod: 14, atrBasePeriod: 30, emaTrend: 200, atrExpansion: 1.05, stopAtrMultiple: 2, riskPerTradePct: 0.5 },
     defaultStopLossPct: 2.5,
     defaultTakeProfitPct: 5.0,
   },
@@ -210,6 +224,17 @@ export function computeGrokSignals(
       }
     }
     return signals;
+  }
+
+  if (strategyId === 'grok_atr_ema200') {
+    const params: AtrChannelParams = {
+      label: 'ATR Channel Breakdown + EMA200', atrPeriod: 14, atrBasePeriod: 30,
+      atrExpansionMult: 1.05, channelPeriod: 20, entryConfirm: 'CLOSE_BREAK',
+      stopLossPct: 2.5, takeProfitPct: 5, trailingAtrMult: 0, maxHoldBars: 48,
+      sizingMode: 'RISK_PCT', positionPct: 20, riskPerTradePct: 0.5,
+      trendFilter: 'EMA200', volFilter: 'EXPANSION_105', allowLong: true, allowShort: true,
+    };
+    return computeAtrChannelSignals(candles, params);
   }
 
   if (strategyId === 'grok_atr_breakout') {

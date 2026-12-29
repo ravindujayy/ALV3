@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Activity, ArrowDownToLine, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react';
-import { fetchResearchProposals, type ResearchProposalRecord } from '../../services/vibeClient';
+import { assessResearchProposalReplayReadiness, fetchResearchProposals, type ResearchProposalRecord, type ResearchReplayReadinessView } from '../../services/vibeClient';
 import { KpiCard, Panel, StatusBadge } from '../ui';
 
 const FRAMEWORKS = [
@@ -29,6 +29,8 @@ export function VibeFrameworkLabSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  const [readiness, setReadiness] = useState<Record<string, ResearchReplayReadinessView>>({});
+  const [assessingId, setAssessingId] = useState<string | null>(null);
 
   const refresh = async () => {
     if (!token.trim()) {
@@ -40,12 +42,27 @@ export function VibeFrameworkLabSection() {
     try {
       const result = await fetchResearchProposals(token.trim(), 100);
       setProposals(result.proposals);
+      setReadiness({});
       setTotal(result.count);
       setLoadedAt(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const assessReplay = async (proposalId: string) => {
+    if (!token.trim()) return;
+    setAssessingId(proposalId);
+    setError(null);
+    try {
+      const result = await assessResearchProposalReplayReadiness(token.trim(), proposalId);
+      setReadiness((current) => ({ ...current, [proposalId]: result.readiness }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAssessingId(null);
     }
   };
 
@@ -144,7 +161,7 @@ export function VibeFrameworkLabSection() {
             <p className="text-sm text-slate-300">{total === 0 ? 'No proposals received yet' : 'Proposal inbox not loaded'}</p>
             <p className="text-xs text-slate-500 max-w-lg mx-auto">
               Configure the server token, connect a research adapter, then load the inbox. Adapters submit evidence only;
-              ALV3 performs its own backtests and validation.
+              ALV3 checks local reproducibility before any strategy replay can begin.
             </p>
           </div>
         ) : (
@@ -178,10 +195,35 @@ export function VibeFrameworkLabSection() {
                   <span>Config {proposal.configHash.slice(0, 12)}…</span>
                   <span>Expires {when(proposal.expiresAt)}</span>
                 </div>
-                <div className="flex items-center gap-2 text-[10px] text-emerald-300">
-                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  Research evidence only · execution permission false
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[10px] text-emerald-300">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Research evidence only · execution permission false
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void assessReplay(proposal.proposalId)}
+                    disabled={!token.trim() || assessingId !== null}
+                    className="px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b1220] hover:bg-[#141f35] disabled:opacity-40 text-[11px] font-medium text-slate-200"
+                  >
+                    {assessingId === proposal.proposalId ? 'Checking…' : 'Assess reproducibility'}
+                  </button>
                 </div>
+                {readiness[proposal.proposalId] && (
+                  <div className="rounded-lg border border-slate-800 bg-[#090e1a] p-3 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold text-slate-200">Replay readiness</span>
+                      <StatusBadge
+                        label={readiness[proposal.proposalId].status}
+                        tone={readiness[proposal.proposalId].reproducible ? 'positive' : 'warning'}
+                      />
+                      <span className="text-[10px] text-slate-500">Execution remains disabled</span>
+                    </div>
+                    {readiness[proposal.proposalId].reasons.map((reason) => (
+                      <p key={reason} className="text-[11px] leading-relaxed text-amber-200/80">• {reason}</p>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>

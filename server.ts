@@ -2312,6 +2312,16 @@ async function startServer() {
     });
   }
 
+  // Grok Bot PAPER scheduler: evaluate closed 4h candles and manage open positions.
+  // The store itself gates automatic entries on status === 'running'.
+  const grokPaperScheduler = setInterval(() => {
+    if (grokStore.getStatus().status !== 'running') return;
+    void grokStore.tick().catch((err) => {
+      console.error('[Grok PAPER] Scheduled tick failed:', err);
+    });
+  }, 60_000);
+  grokPaperScheduler.unref();
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Arb Lab dual-bot server running on http://0.0.0.0:${PORT}`);
     arbPaperBot.resumeIfNeeded();
@@ -2320,6 +2330,7 @@ async function startServer() {
   });
 
   const handleShutdown = () => {
+    clearInterval(grokPaperScheduler);
     arbPaperBot.shutdown();
     vibePaperStore.stopScheduler();
     forwardPaperEngine.shutdown();

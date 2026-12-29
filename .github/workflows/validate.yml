@@ -24,6 +24,9 @@ jobs:
       - name: Type-check
         run: bun run lint
 
+      - name: Monte Carlo risk diagnostics tests
+        run: bun test tests/monteCarloRisk.test.ts
+
       - name: Scalp integrity tests
         run: bun test tests/scalpBacktestIntegrity.test.ts
 

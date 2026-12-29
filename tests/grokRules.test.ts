@@ -50,10 +50,12 @@ test('ATR Channel Breakout does not signal before the breakout candle is present
   assert.equal(signals.at(-1), null);
 });
 
-test('EMA200-filtered strategy remains a separate selectable alternative', () => {
+test('EMA200-filtered strategy remains selectable and includes slope confirmation metadata', () => {
   const rule = getGrokRuleByStrategyId('grok_atr_ema200');
   assert.equal(rule.strategyId, 'grok_atr_ema200');
   assert.notEqual(rule.strategyId, 'grok_atr_breakout');
+  assert.equal(rule.parameters?.emaSlopeLookback, 10);
+  assert.equal(rule.parameters?.riskPerTradePct, 0.5);
 });
 
 

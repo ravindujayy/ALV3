@@ -21,7 +21,9 @@ export const ACCOUNTS: Record<BotId, Record<TradingMode, AccountNamespace>> = {
   },
 };
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+// Render persistent disks can be mounted at a dedicated path and selected with
+// ALV3_DATA_DIR. Keep the existing local/default path when the variable is unset.
+export const DATA_DIR = path.resolve(process.env.ALV3_DATA_DIR || path.join(process.cwd(), 'data'));
 export const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 
 export function ensureDir(dir: string): void {

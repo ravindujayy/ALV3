@@ -1,0 +1,62 @@
+# External dual-service deployment for Arb Lab + full HKUDS/Vibe-Trading FastAPI backend.
+# Usage:
+#   docker compose -f docker-compose.vibe.yml up --build
+#
+# Never commit real secrets. Provide keys via host environment or an untracked .env file.
+services:
+  vibe-trading:
+    build:
+      context: ./vendor/vibe-trading
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8899:8899"
+    environment:
+      - VIBE_TRADING_TRUST_DOCKER_LOOPBACK=1
+      - VIBE_TRADING_ENABLE_SCHEDULER=1
+      - VIBE_TRADING_PAPER_AUTO_SETTLE=1
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8899/live')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    volumes:
+      - vibe-runs:/app/agent/runs
+      - vibe-sessions:/app/agent/sessions
+      - vibe-home:/home/vibe/.vibe-trading
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/vibe/.cache
+      - /home/vibe/.config
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    restart: unless-stopped
+
+  arb-lab:
+    image: node:22-slim
+    working_dir: /app
+    command: sh -c "npm ci && npm run build && NODE_ENV=production npm start"
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - PORT=3000
+      - VIBE_TRADING_API_URL=http://vibe-trading:8899
+      - ARBITRUM_RPC_URL=${ARBITRUM_RPC_URL:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - .:/app
+      - arb-lab-data:/app/data
+    depends_on:
+      - vibe-trading
+    restart: unless-stopped
+
+volumes:
+  vibe-runs:
+  vibe-sessions:
+  vibe-home:
+  arb-lab-data:

@@ -1,0 +1,46 @@
+name: Validate Arb Lab
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type-check
+        run: bun run lint
+
+      - name: Scalp integrity tests
+        run: bun test tests/scalpBacktestIntegrity.test.ts
+
+      - name: Scalp validation integrity tests
+        run: bun test tests/scalpValidationIntegrity.test.ts
+
+      - name: Scalp rejection attribution tests
+        run: bun test tests/scalpRejectionAttribution.test.ts
+
+      - name: Scalp cost attribution tests
+        run: bun test tests/scalpCostAttribution.test.ts
+
+      - name: Scalp PAPER cost ledger tests
+        run: bun test tests/scalpPaperCostLedger.test.ts
+
+      - name: Scalp profitability diagnostics tests
+        run: bun test tests/scalpProfitability.test.ts
+
+      - name: Build frontend
+        run: bun run build

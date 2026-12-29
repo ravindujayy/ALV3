@@ -76,8 +76,7 @@ export function VibeFrameworkLabSection() {
             <StatusBadge label="RESEARCH ONLY" tone="info" />
           </div>
           <p className="text-xs leading-relaxed text-slate-400">
-            A single research intake for external frameworks. Every proposal is treated as untrusted evidence,
-            reproduced and validated inside ALV3 before it can be considered for forward-shadow observation.
+            A single research intake for external frameworks. Proposals are untrusted evidence and must match a versioned local strategy implementation and verified configuration before ALV3 can run an independent evaluation.
           </p>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-slate-400">
@@ -87,7 +86,7 @@ export function VibeFrameworkLabSection() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <KpiCard label="Registered research sources" value={String(FRAMEWORKS.length)} meta="Adapters and reference frameworks" tone="info" />
+        <KpiCard label="Allowlisted research sources" value={String(FRAMEWORKS.length)} meta="Not all sources have runnable adapters" tone="info" />
         <KpiCard label="Stored proposals" value={total === null ? '—' : String(total)} meta="Private evidence inbox" />
         <KpiCard label="Execution permission" value="DISABLED" meta="Proposals cannot place orders" tone="positive" />
       </div>
@@ -235,8 +234,8 @@ export function VibeFrameworkLabSection() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-[11px]">
           {[
             ['01 · Intake', 'Schema, source, timestamp and provenance checks'],
-            ['02 · Reproduce', 'Re-run the strategy on ALV3 historical data'],
-            ['03 · Validate', 'Chronological splits, costs, walk-forward and holdout'],
+            ['02 · Reproduce', 'Require a version-matched local strategy and verified config manifest'],
+            ['03 · Validate', 'ALV3 historical replay, realistic costs, walk-forward and holdout'],
             ['04 · Observe', 'Forward-shadow evidence before any promotion review'],
           ].map(([title, detail]) => (
             <div key={title} className="rounded-lg bg-[#090e1a] border border-slate-800/80 p-3">

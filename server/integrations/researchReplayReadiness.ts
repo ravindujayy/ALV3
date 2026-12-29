@@ -55,7 +55,7 @@ export function validateReplayCandles(candles: OhlcvCandle[], interval: MarketIn
 }
 
 export function buildResearchReplaySplit(candles: OhlcvCandle[], interval: MarketInterval, embargoBars = 12): ResearchReplaySplit {
-  const reasons = validateReplayCandles(candles, interval, Number.POSITIVE_INFINITY);
+  const reasons = validateReplayCandles(candles, interval, Number.NEGATIVE_INFINITY);
   if (reasons.length) throw new Error(reasons.join(' '));
   const total = candles.length;
   const embargo = Math.max(4, Math.min(48, Math.floor(embargoBars)));

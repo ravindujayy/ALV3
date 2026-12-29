@@ -16,18 +16,22 @@ const END_EXCLUSIVE_MS = Date.UTC(2026, 11, 30);
 const WARMUP_START_MS = Date.UTC(2025, 11, 20);
 const STARTING_CAPITAL_USD = 10_000;
 
-function assertFullYearCoverage(symbol: string, candles: Array<{ openTime: number }>): void {
-  if (candles.length < 8_500) {
-    throw new Error(`${symbol}: only ${candles.length} candles available; refusing to publish an incomplete 2026 backtest.`);
-  }
+function assessCoverage(candles: Array<{ openTime: number }>) {
   const first = candles[0]?.openTime ?? 0;
   const last = candles[candles.length - 1]?.openTime ?? 0;
-  if (first > WARMUP_START_MS + 2 * 3_600_000) {
-    throw new Error(`${symbol}: insufficient pre-2026 indicator warmup. First candle: ${new Date(first).toISOString()}.`);
-  }
-  if (last < Date.UTC(2026, 11, 27)) {
-    throw new Error(`${symbol}: history ends too early for a year-end 2026 report. Last candle: ${new Date(last).toISOString()}.`);
-  }
+  const daysCovered = candles.length > 1 ? (last - first) / 86_400_000 : 0;
+  const full2026 =
+    candles.length >= 8_500 &&
+    first <= WARMUP_START_MS + 2 * 3_600_000 &&
+    last >= Date.UTC(2026, 11, 27) &&
+    daysCovered >= 370;
+  return {
+    full2026,
+    firstCandle: first ? new Date(first).toISOString() : null,
+    lastCandle: last ? new Date(last).toISOString() : null,
+    daysCovered: Number(daysCovered.toFixed(1)),
+    warning: full2026 ? null : 'Partial 2026 history only; do not compare this result directly with full-year assets.',
+  };
 }
 
 async function main(): Promise<void> {
@@ -42,19 +46,28 @@ async function main(): Promise<void> {
     const candles = fetched.candles
       .filter((candle) => candle.openTime >= WARMUP_START_MS && candle.openTime < END_EXCLUSIVE_MS)
       .sort((a, b) => a.openTime - b.openTime);
-    assertFullYearCoverage(symbol, candles);
+    if (candles.length < 500) {
+      console.warn(`${symbol}: only ${candles.length} candles; skipping due to insufficient sample.`);
+      continue;
+    }
+    const coverage = assessCoverage(candles);
     const quality = analyzeCandleQuality(symbol, '1h', candles, fetched.source);
     if (quality.duplicateTimestamps > 0 || quality.invalidOhlcCount > 0) {
       throw new Error(`${symbol}: duplicate or invalid candles detected; refusing to backtest.`);
     }
     datasets.set(symbol, { ...fetched, candles, quality });
-    console.log(`${symbol}: ${candles.length} candles, ${quality.startIso} to ${quality.endIso}, source=${fetched.source}, gaps=${quality.gapSegments}`);
+    console.log(`${symbol}: ${candles.length} candles, ${quality.startIso} to ${quality.endIso}, full2026=${coverage.full2026}, source=${fetched.source}, gaps=${quality.gapSegments}`);
   }
 
-  const btcCandles = datasets.get('BTCUSDT')!.candles;
+  const btcCandles = datasets.get('BTCUSDT')?.candles;
+  if (!btcCandles || btcCandles.length < 500) throw new Error('BTCUSDT reference candles unavailable; cannot run the cross-market context test.');
   const reports = [];
   for (const symbol of SYMBOLS) {
-    const dataset = datasets.get(symbol)!;
+    const dataset = datasets.get(symbol);
+    if (!dataset) {
+      reports.push({ symbol, availability: 'unavailable', reason: 'Insufficient Binance historical candles for a reliable test.' });
+      continue;
+    }
     for (const candidate of candidates) {
       const result = runStrategyExperiment({
         candidate,
@@ -78,6 +91,7 @@ async function main(): Promise<void> {
         symbol,
         source: dataset.source,
         dataQuality: dataset.quality,
+        coverage: assessCoverage(dataset.candles),
         strategyId: result.strategyId,
         strategyName: result.strategyName,
         candleCount: result.candleCount,
@@ -100,6 +114,7 @@ async function main(): Promise<void> {
     generatedAt: new Date().toISOString(),
     period: { start: '2026-01-01', end: '2026-12-29', timeframe: '1h' },
     dataProvider: 'Binance public spot OHLCV (not Alpaca market data)',
+    coveragePolicy: 'Full-year results are flagged only when 2026 coverage plus pre-year warmup is present. Partial-history assets are included with explicit warnings and must not be ranked against full-year assets.',
     executionAssumptions: {
       mode: 'long-only spot simulation',
       startingCapitalUsd: STARTING_CAPITAL_USD,

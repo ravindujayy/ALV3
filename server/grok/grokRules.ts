@@ -1,4 +1,4 @@
-import { computeADX, computeEMA, computeRSI, computeSMA } from '../ai/indicators.ts';
+import { computeADX, computeATR, computeEMA, computeRSI, computeSMA } from '../ai/indicators.ts';
 import type { OhlcvCandle } from '../../src/aiTypes.ts';
 import { computeAtrChannelSignals, type AtrChannelParams } from './grokValidationEngine.ts';
 
@@ -269,10 +269,10 @@ export function computeGrokSignals(
       const breakoutBuffer = atr[i]! * 0.05;
       if (signal === 'LONG' &&
           !(closes[i] > ema200[i]! && ema20[i]! > ema50[i]! && ema200Rising &&
-            adx.plusDi14[i]! > adx.minusDi14[i]! && closes[i] >= priorHigh + breakoutBuffer)) return null;
+            adx.plusDi[i]! > adx.minusDi[i]! && closes[i] >= priorHigh + breakoutBuffer)) return null;
       if (signal === 'SHORT' &&
           !(closes[i] < ema200[i]! && ema20[i]! < ema50[i]! && ema200Falling &&
-            adx.minusDi14[i]! > adx.plusDi14[i]! && closes[i] <= priorLow - breakoutBuffer)) return null;
+            adx.minusDi[i]! > adx.plusDi[i]! && closes[i] <= priorLow - breakoutBuffer)) return null;
       return signal;
     });
   }

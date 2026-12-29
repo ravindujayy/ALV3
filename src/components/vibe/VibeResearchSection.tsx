@@ -629,7 +629,7 @@ export function VibeResearchSection({
 
           {valReport && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <Panel className="p-5 space-y-3">
                   <h4 className="text-sm font-semibold text-slate-100">Monte Carlo Permutation Test</h4>
                   {valReport.monteCarlo.ok ? (
@@ -641,6 +641,35 @@ export function VibeResearchSection({
                     </>
                   ) : (
                     <p className="text-xs text-amber-300">{valReport.monteCarlo.error}</p>
+                  )}
+                </Panel>
+
+                <Panel className="p-5 space-y-3">
+                  <h4 className="text-sm font-semibold text-slate-100">Bootstrap Drawdown Risk</h4>
+                  {valReport.bootstrapRisk.ok ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                          <p className="text-slate-400">Probability of ending loss</p>
+                          <p className="font-mono tabular-nums text-lg text-slate-100">{valReport.bootstrapRisk.probabilityOfLossPct.toFixed(1)}%</p>
+                        </div>
+                        <div>
+                          <p className="text-slate-400">Chance of ≥ {(valReport.bootstrapRisk.drawdownThresholdPct * 100).toFixed(0)}% drawdown</p>
+                          <p className="font-mono tabular-nums text-lg text-slate-100">{valReport.bootstrapRisk.probabilityOfDrawdownBreachPct.toFixed(1)}%</p>
+                        </div>
+                        <div>
+                          <p className="text-slate-400">Median ending equity</p>
+                          <p className="font-mono tabular-nums text-sm text-slate-100">{fmtUsdPlain(valReport.bootstrapRisk.endingEquity.median, 2)}</p>
+                        </div>
+                        <div>
+                          <p className="text-slate-400">P95 maximum drawdown</p>
+                          <p className="font-mono tabular-nums text-sm text-rose-300">{valReport.bootstrapRisk.maxDrawdownPct.p95.toFixed(2)}%</p>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-500">{valReport.bootstrapRisk.simulations.toLocaleString()} resampled paths · {valReport.bootstrapRisk.tradesPerSimulation} trades/path. Resamples observed net dollar PnL; diagnostic, not a forecast.</p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-amber-300">{valReport.bootstrapRisk.error}</p>
                   )}
                 </Panel>
 

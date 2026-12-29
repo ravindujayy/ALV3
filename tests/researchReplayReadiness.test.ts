@@ -99,6 +99,8 @@ describe('research replay readiness safeguards', () => {
     assert.ok(validateReplayCandles(gapped, '1h', NOW).some((reason) => reason.includes('missing candle')));
     const unclosed = clean.slice(); unclosed[10] = { ...unclosed[10], closed: false };
     assert.ok(validateReplayCandles(unclosed, '1h', NOW).some((reason) => reason.includes('unclosed')));
+    const badBoundary = clean.slice(); badBoundary[10] = { ...badBoundary[10], closeTime: badBoundary[10].closeTime - 1 };
+    assert.ok(validateReplayCandles(badBoundary, '1h', NOW).some((reason) => reason.includes('invalid OHLCV')));
     const stale = clean.map((c) => ({ ...c, closeTime: c.closeTime - 10 * 60 * 60_000 }));
     assert.ok(validateReplayCandles(stale, '1h', NOW).some((reason) => reason.includes('stale')));
   });

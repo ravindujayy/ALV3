@@ -309,7 +309,7 @@ export const grokLifecycleAction = (
   action: 'start' | 'stop' | 'pause' | 'resume' | 'emergency-stop' | 'reset' | 'tick',
   reason?: string
 ) =>
-  reqJson<{ ok: boolean; state: GrokPaperState; updated?: number; closed?: number; error?: string | null }>(
+  reqJson<{ ok: boolean; state: GrokPaperState; updated?: number; closed?: number; opened?: number; error?: string | null }>(
     `/api/grok/paper/${action}`,
     { method: 'POST', body: JSON.stringify(reason ? { reason } : {}) }
   );

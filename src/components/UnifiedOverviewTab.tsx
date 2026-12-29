@@ -183,24 +183,24 @@ export function UnifiedOverviewTab({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onNavigate('ai-trading')}
+              onClick={() => onNavigate('vibe-trading')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white"
             >
-              Open AI Trading <ArrowRight className="w-3.5 h-3.5" />
+              Open Vibe Trading <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('strategy-lab')}
+              onClick={() => onNavigate('vibe-trading')}
               className="px-3 py-2 rounded-lg bg-[#141f35] hover:bg-[#1c2b48] border border-slate-700/80 text-xs font-medium text-slate-200"
             >
-              Strategy Lab
+              Vibe Research
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('backtesting')}
+              onClick={() => onNavigate('paper-trading')}
               className="px-3 py-2 rounded-lg bg-[#141f35] hover:bg-[#1c2b48] border border-slate-700/80 text-xs font-medium text-slate-200"
             >
-              Backtesting
+              PAPER Results
             </button>
           </div>
         </Panel>
@@ -277,10 +277,10 @@ export function UnifiedOverviewTab({
           </h2>
           <button
             type="button"
-            onClick={() => onNavigate('strategy-lab')}
+            onClick={() => onNavigate('vibe-trading')}
             className="text-xs text-blue-400 hover:text-blue-300 font-medium"
           >
-            Manage Library
+            Manage Research
           </button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-800/80">

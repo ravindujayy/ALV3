@@ -159,7 +159,7 @@ const router = Router();
   // Authenticated runner-only evidence ingestion. Never connected to order execution.
   router.post('/api/research/evidence', (req: Request, res: Response) => {
     try {
-      const input = req.body as import('./server/integrations/researchEvidenceProvenance.ts').ResearchEvidenceProvenanceInput;
+      const input = req.body as import('./researchEvidenceProvenance.ts').ResearchEvidenceProvenanceInput;
       const keys = parseResearchRunnerKeys(process.env.RESEARCH_RUNNER_KEYS_JSON);
       const runnerId = typeof input?.runner?.id === 'string' ? input.runner.id : '';
       if (!authenticateResearchRunner(req.header('authorization'), runnerId, keys)) {
@@ -237,7 +237,7 @@ const router = Router();
 
   router.post('/api/integrations/frameworks/paper/tick', async (_req: Request, res: Response) => {
     try {
-      const { markFrameworkPaperToMarket } = await import('./server/integrations/frameworkIntake.ts');
+      const { markFrameworkPaperToMarket } = await import('./frameworkIntake.ts');
       res.json(await markFrameworkPaperToMarket());
     } catch (err) {
       res.status(503).json({ error: err instanceof Error ? err.message : String(err), failClosed: true });

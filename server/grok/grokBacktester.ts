@@ -155,7 +155,7 @@ export function runGrokBacktest(opts: GrokBacktestOptions): GrokBacktestReport {
   const takerFeeBps = opts.takerFeeBps ?? 6;
   const slippageBps = opts.slippageBps ?? 4;
   const spreadBps = opts.spreadBps ?? 2;
-  const maxHoldBars = opts.maxHoldBars ?? 48;
+  const maxHoldBars = opts.maxHoldBars ?? (opts.strategyId === 'grok_200dma_rsi10' ? 10 : 48);
   const oneWayCostRate = (takerFeeBps + slippageBps + spreadBps * 0.5) / 10_000;
 
   const trainEnd = Math.floor(closed.length * 0.6);
@@ -254,7 +254,7 @@ export function runGrokBacktest(opts: GrokBacktestOptions): GrokBacktestReport {
 
     // Open strictly from previous closed bar signal at current bar open
     const sig = signals[i - 1];
-    if (!active && sig && equity > 100 && i < closed.length - 1) {
+    if (!active && sig && !(opts.strategyId === 'grok_200dma_rsi10' && sig === 'SHORT') && equity > 100 && i < closed.length - 1) {
       const entryPrice = bar.open;
       const signalAtr = atr14[i - 1];
       const atrStopDistance = opts.strategyId === 'grok_atr_ema200' && signalAtr !== null ? signalAtr * 2 : entryPrice * (stopLossPct / 100);

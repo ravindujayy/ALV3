@@ -1,5 +1,5 @@
 import type { MarketInterval, OhlcvCandle } from '../../src/aiTypes.ts';
-import type { NormalizedResearchProposal } from './researchProposal.ts';
+import { hashResearchConfigManifest, type NormalizedResearchProposal } from './researchProposal.ts';
 import { INTERVAL_MS } from '../ai/marketData.ts';
 
 export interface ResearchReplayAdapterKey { source: string; strategyId: string; strategyVersion: string; }
@@ -34,7 +34,7 @@ export function validateReplayCandles(candles: OhlcvCandle[], interval: MarketIn
   let gaps = 0;
   for (let i = 0; i < candles.length; i++) {
     const candle = candles[i];
-    if (!candle || !Number.isFinite(candle.openTime) || !Number.isFinite(candle.closeTime) ||
+    if (!candle || !Number.isFinite(candle.openTime) || candle.openTime <= 0 || !Number.isFinite(candle.closeTime) || candle.closeTime !== candle.openTime + step - 1 ||
       ![candle.open, candle.high, candle.low, candle.close, candle.volume].every(Number.isFinite) ||
       candle.open <= 0 || candle.high <= 0 || candle.low <= 0 || candle.close <= 0 || candle.volume < 0 ||
       candle.high < Math.max(candle.open, candle.close, candle.low) || candle.low > Math.min(candle.open, candle.close, candle.high)) {
@@ -85,10 +85,15 @@ export function assessResearchReplayReadiness(params: {
   if (!mapping) reasons.push('No locally registered, version-matched strategy adapter exists for this proposal.');
   const hasManifest = Boolean(proposal.configManifest && Object.keys(proposal.configManifest).length > 0);
   if (!hasManifest) reasons.push('The proposal contains only a config hash; the reproducible configuration manifest is missing.');
-  const configHashVerified = hasManifest;
+  let configHashVerified = false;
+  if (hasManifest) {
+    try { configHashVerified = hashResearchConfigManifest(proposal.configManifest!) === proposal.configHash.toLowerCase(); }
+    catch { configHashVerified = false; }
+    if (!configHashVerified) reasons.push('Stored configuration manifest does not match the declared SHA-256 hash.');
+  }
   let split: ResearchReplaySplit | null = null;
   let status: ResearchReplayReadinessStatus = 'NOT_REPRODUCIBLE';
-  if (mapping && hasManifest) {
+  if (mapping && configHashVerified) {
     if (!params.candles) reasons.push('Validated ALV3 historical candles have not been supplied for this replay assessment.');
     else {
       const dataReasons = validateReplayCandles(params.candles, proposal.timeframe, params.now ?? Date.now());

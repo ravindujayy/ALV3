@@ -30,6 +30,9 @@ jobs:
       - name: Research proposal evidence store tests
         run: bun test tests/researchProposalStore.test.ts
 
+      - name: Research replay readiness tests
+        run: bun test tests/researchReplayReadiness.test.ts
+
       - name: Monte Carlo risk diagnostics tests
         run: bun test tests/monteCarloRisk.test.ts
 

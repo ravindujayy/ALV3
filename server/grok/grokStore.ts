@@ -7,6 +7,7 @@ import { runGrokBacktest, type GrokBacktestReport } from './grokBacktester.ts';
 import { DEFAULT_GROK_CRYPTO_SYMBOLS, validateCryptoSymbol } from './grokCryptoGuard.ts';
 import {
   GROK_RULE_CATALOG,
+  computeGrokSignals,
   getGrokRuleByStrategyId,
   type EpistemicCategory,
   type GrokExecutableStrategyId,
@@ -139,6 +140,7 @@ export interface GrokPersistedState {
   dailyLossUsd: number;
   lastTickAt: number | null;
   lastTickError: string | null;
+  lastAutoSignalCandleBySymbol: Record<string, number>;
   positions: GrokPosition[];
   trades: GrokTrade[];
   equityCurve: GrokEquityPoint[];
@@ -275,6 +277,7 @@ function createInitialState(): GrokPersistedState {
     dailyLossUsd: 0,
     lastTickAt: null,
     lastTickError: null,
+    lastAutoSignalCandleBySymbol: {},
     positions: [],
     trades: [],
     equityCurve: [
@@ -320,6 +323,9 @@ export class GrokStore {
       return {
         ...base,
         ...raw,
+        lastAutoSignalCandleBySymbol: raw.lastAutoSignalCandleBySymbol && typeof raw.lastAutoSignalCandleBySymbol === 'object'
+          ? raw.lastAutoSignalCandleBySymbol
+          : {},
         // Move only the untouched legacy default to the new primary strategy.
         // Preserve any strategy the operator deliberately selected.
         activeStrategyId: raw.activeStrategyId === 'grok_trend_momentum' || raw.activeStrategyId === 'grok_atr_ema200' || !raw.activeStrategyId
@@ -864,6 +870,58 @@ export class GrokStore {
     return { trade, state: this.getPublicState() };
   }
 
+  private async evaluateAutomaticEntries(errors: string[]): Promise<number> {
+    if (this.state.status !== 'running') return 0;
+    let opened = 0;
+    const strategyId = this.state.activeStrategyId;
+    const rule = getGrokRuleByStrategyId(strategyId);
+    const stopLossPct = rule.defaultStopLossPct ?? this.state.risk.defaultStopLossPct;
+    const takeProfitPct = rule.defaultTakeProfitPct ?? this.state.risk.defaultTakeProfitPct;
+
+    for (const symbol of this.state.symbols) {
+      try {
+        // Evaluate only completed 4-hour candles; never use the forming candle.
+        const rawCandles = await this.klineFetcher(symbol, '4h', 240);
+        const candles = rawCandles.filter((c) => c.closed !== false);
+        if (candles.length < 60) continue;
+        const latest = candles[candles.length - 1];
+        const candleKey = Number(latest.openTime);
+        if (!Number.isFinite(candleKey) || candleKey <= 0) continue;
+        if ((this.state.lastAutoSignalCandleBySymbol[symbol] ?? 0) >= candleKey) continue;
+
+        // Persist the evaluation marker even when there is no signal, preventing repeat scans.
+        this.state.lastAutoSignalCandleBySymbol[symbol] = candleKey;
+        const signals = computeGrokSignals(strategyId, candles);
+        const side = signals[signals.length - 1];
+        if (!side) continue;
+
+        // Never stack or reverse an existing position in the same pair automatically.
+        if (this.state.positions.some((p) => p.symbol === symbol)) continue;
+
+        const summary = this.computeSummary();
+        const notionalUsd = Math.floor(summary.totalEquityUsd * (this.state.risk.maxPositionPct / 100) * 100) / 100;
+        if (!Number.isFinite(notionalUsd) || notionalUsd < 10) continue;
+
+        await this.openManualOrder({
+          symbol,
+          side,
+          notionalUsd,
+          stopLossPct,
+          takeProfitPct,
+          strategyId,
+          executionMode: 'PAPER',
+          note: 'Automatic closed-candle strategy execution (PAPER).',
+          entryExplanation: rule.summary,
+          invalidationReason: `Closed 4h candle signal invalidated at the configured ${stopLossPct}% stop loss.`,
+        });
+        opened++;
+      } catch (e) {
+        errors.push(`${symbol}: automatic entry skipped — ${e instanceof Error ? e.message : 'signal evaluation failed'}`);
+      }
+    }
+    return opened;
+  }
+
   async tick(): Promise<{ updated: number; closed: number; error: string | null; state: GrokPublicState }> {
     this.ensureDailyBucket();
     let updated = 0;
@@ -941,6 +999,8 @@ export class GrokStore {
       }
     }
 
+    const autoOpened = await this.evaluateAutomaticEntries(errors);
+
     this.state.lastTickAt = Date.now();
     this.state.lastTickError = errors.length > 0 ? errors.join(' | ') : null;
     this.recordEquityPoint();
@@ -961,6 +1021,7 @@ export class GrokStore {
     return {
       updated,
       closed,
+      opened: autoOpened,
       error: this.state.lastTickError,
       state: this.getPublicState(),
     };

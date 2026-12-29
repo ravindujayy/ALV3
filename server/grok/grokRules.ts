@@ -9,7 +9,8 @@ export type GrokExecutableStrategyId =
   | 'grok_rsi_pullback'
   | 'grok_atr_breakout'
   | 'grok_atr_ema200'
-  | 'grok_mean_reversion';
+  | 'grok_mean_reversion'
+  | 'grok_200dma_rsi10';
 
 export interface GrokRuleDefinition {
   id: string;
@@ -113,6 +114,18 @@ export const GROK_RULE_CATALOG: GrokRuleDefinition[] = [
     parameters: { period: 20, zEntry: 2.0 },
     defaultStopLossPct: 1.8,
     defaultTakeProfitPct: 3.0,
+  },
+  {
+    id: 'grok_200dma_rsi10',
+    name: '200-DMA + RSI(10) Mean Reversion',
+    category: 'HYPOTHESIS',
+    executable: true,
+    strategyId: 'grok_200dma_rsi10',
+    summary: 'Long-only mean reversion: enter when daily close is above SMA(200) and RSI(10) < 30; exit when RSI(10) crosses above 40 or after 10 daily bars. Crypto adaptation requires independent validation.',
+    evidenceNote: 'Inspired by a reported S&P 500 study; its historical result is not assumed to transfer to crypto. This implementation is an unvalidated crypto hypothesis.',
+    parameters: { dmaPeriod: 200, rsiPeriod: 10, entryRsi: 30, exitRsi: 40, maxHoldBars: 10 },
+    defaultStopLossPct: 2.5,
+    defaultTakeProfitPct: 5.0,
   },
   {
     id: 'unavail_private_system_prompt',
@@ -267,6 +280,24 @@ export function computeGrokSignals(
       }
       if (closes[i] > priorHigh) signals[i] = 'LONG';
       else if (closes[i] < priorLow) signals[i] = 'SHORT';
+    }
+    return signals;
+  }
+
+  if (strategyId === 'grok_200dma_rsi10') {
+    const sma200 = computeSMA(closes, 200);
+    const rsi10 = computeRSI(closes, 10);
+    for (let i = 200; i < n; i++) {
+      const trend = sma200[i];
+      const rsi = rsi10[i];
+      const prevRsi = rsi10[i - 1];
+      if (trend === null || rsi === null || prevRsi === null) continue;
+      if (closes[i] > trend && rsi < 30) {
+        signals[i] = 'LONG';
+      } else if (prevRsi <= 40 && rsi > 40) {
+        // SHORT is an exit cue for an open long, never an entry cue for this strategy.
+        signals[i] = 'SHORT';
+      }
     }
     return signals;
   }

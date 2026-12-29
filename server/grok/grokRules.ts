@@ -97,9 +97,9 @@ export const GROK_RULE_CATALOG: GrokRuleDefinition[] = [
     category: 'HYPOTHESIS',
     executable: true,
     strategyId: 'grok_atr_ema200',
-    summary: 'Trades 20-bar channel breakouts only when EMA20 > EMA50 > EMA200 for longs (inverse for shorts), with ATR(14) volatility expansion. Uses a 2x ATR stop and 0.5% equity risk sizing in backtests.',
+    summary: 'Filtered ATR channel breakouts: EMA20/50/200 alignment, EMA200 slope confirmation over 10 bars, ATR(14) expansion, 20-bar close breakout, 2x ATR stop, and 0.5% equity risk sizing. Experimental; requires walk-forward verification.',
     evidenceNote: 'Uses the same causal ATR validation engine as Research Lab variant atr_ema200_trend. Historical validation is not a profitability guarantee.',
-    parameters: { channelPeriod: 20, atrPeriod: 14, atrBasePeriod: 30, emaFast: 20, emaMedium: 50, emaTrend: 200, atrExpansion: 1.05, stopAtrMultiple: 2, riskPerTradePct: 0.5 },
+    parameters: { channelPeriod: 20, atrPeriod: 14, atrBasePeriod: 30, emaFast: 20, emaMedium: 50, emaTrend: 200, emaSlopeLookback: 10, atrExpansion: 1.05, stopAtrMultiple: 2, riskPerTradePct: 0.5 },
     defaultStopLossPct: 2.5,
     defaultTakeProfitPct: 5.0,
   },
@@ -253,9 +253,12 @@ export function computeGrokSignals(
     const ema50 = computeEMA(closes, 50);
     const ema200 = computeEMA(closes, 200);
     return channelSignals.map((signal, i) => {
-      if (!signal || ema20[i] === null || ema50[i] === null || ema200[i] === null) return null;
-      if (signal === 'LONG' && !(ema20[i]! > ema50[i]! && ema50[i]! > ema200[i]!)) return null;
-      if (signal === 'SHORT' && !(ema20[i]! < ema50[i]! && ema50[i]! < ema200[i]!)) return null;
+      const slopeLookback = 10;
+      if (!signal || i < slopeLookback || ema20[i] === null || ema50[i] === null || ema200[i] === null || ema200[i - slopeLookback] === null) return null;
+      const ema200Rising = ema200[i]! > ema200[i - slopeLookback]!;
+      const ema200Falling = ema200[i]! < ema200[i - slopeLookback]!;
+      if (signal === 'LONG' && !(ema20[i]! > ema50[i]! && ema50[i]! > ema200[i]! && closes[i] > ema200[i]! && ema200Rising)) return null;
+      if (signal === 'SHORT' && !(ema20[i]! < ema50[i]! && ema50[i]! < ema200[i]! && closes[i] < ema200[i]! && ema200Falling)) return null;
       return signal;
     });
   }

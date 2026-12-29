@@ -885,6 +885,8 @@ export class GrokStore {
         const candles = rawCandles.filter((c) => c.closed !== false);
         if (candles.length < 60) continue;
         const latest = candles[candles.length - 1];
+        // Do not trade a stale cached candle after an exchange/data outage.
+        if (!Number.isFinite(latest.closeTime) || Date.now() - latest.closeTime > 4 * 60 * 60 * 1000) continue;
         const candleKey = Number(latest.openTime);
         if (!Number.isFinite(candleKey) || candleKey <= 0) continue;
         if ((this.state.lastAutoSignalCandleBySymbol[symbol] ?? 0) >= candleKey) continue;

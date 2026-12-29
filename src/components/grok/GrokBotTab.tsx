@@ -193,7 +193,7 @@ export function GrokBotTab({
   const [evidenceText, setEvidenceText] = useState('');
 
   // Backtest state
-  const [btStrategy, setBtStrategy] = useState<GrokExecutableStrategyId>('grok_atr_ema200');
+  const [btStrategy, setBtStrategy] = useState<GrokExecutableStrategyId>('grok_atr_breakout');
   const [btSymbol, setBtSymbol] = useState('BTCUSDT');
   const [btInterval, setBtInterval] = useState<MarketInterval>('4h');
   const [btLimit, setBtLimit] = useState('360');

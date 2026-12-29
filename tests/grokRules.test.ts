@@ -55,3 +55,23 @@ test('EMA200-filtered strategy remains a separate selectable alternative', () =>
   assert.equal(rule.strategyId, 'grok_atr_ema200');
   assert.notEqual(rule.strategyId, 'grok_atr_breakout');
 });
+
+
+test('200-DMA + RSI(10) strategy is catalogued with stated baseline parameters', () => {
+  const rule = getGrokRuleByStrategyId('grok_200dma_rsi10');
+  assert.equal(rule.name, '200-DMA + RSI(10) Mean Reversion');
+  assert.deepEqual(rule.parameters, {
+    dmaPeriod: 200,
+    rsiPeriod: 10,
+    entryRsi: 30,
+    exitRsi: 40,
+    maxHoldBars: 10,
+  });
+  assert.equal(rule.category, 'HYPOTHESIS');
+});
+
+test('200-DMA + RSI(10) emits no signal before enough daily history exists', () => {
+  const candles = makeCandles('LONG').slice(0, 199);
+  const signals = computeGrokSignals('grok_200dma_rsi10', candles);
+  assert.ok(signals.every((signal) => signal === null));
+});

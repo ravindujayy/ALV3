@@ -59,7 +59,8 @@ function resolveNativeStrategy(proposal: NormalizedResearchProposal): StrategyCo
     throw new Error('The stored configuration manifest no longer matches the proposal SHA-256 hash.');
   }
   const config = validateStrategyConfig(manifest.strategyConfig);
-  if (hashResearchConfigManifest(config as unknown as Record<string, unknown>) !== hashResearchConfigManifest(manifest.strategyConfig)) {
+  const normalizedConfigJson = JSON.parse(JSON.stringify(config)) as Record<string, unknown>;
+  if (hashResearchConfigManifest(normalizedConfigJson) !== hashResearchConfigManifest(manifest.strategyConfig)) {
     throw new Error('Strategy configuration is incomplete, non-canonical or requires silent normalization; replay refused.');
   }
   if (config.symbol !== proposal.symbol || config.timeframe !== proposal.timeframe || config.marketType !== 'spot') {

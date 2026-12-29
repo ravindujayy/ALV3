@@ -891,8 +891,13 @@ export class GrokStore {
         if (!Number.isFinite(candleKey) || candleKey <= 0) continue;
         if ((this.state.lastAutoSignalCandleBySymbol[symbol] ?? 0) >= candleKey) continue;
 
-        // Persist the evaluation marker even when there is no signal, preventing repeat scans.
+        // Abort if the user paused/stopped the bot while market data was loading.
+        if (this.state.status !== 'running') break;
+
+        // Persist the evaluation marker even when there is no signal, preventing repeat scans
+        // after a process restart between scheduled ticks.
         this.state.lastAutoSignalCandleBySymbol[symbol] = candleKey;
+        this.persist();
         const signals = computeGrokSignals(strategyId, candles);
         const side = signals[signals.length - 1];
         if (!side) continue;
@@ -903,6 +908,9 @@ export class GrokStore {
         const summary = this.computeSummary();
         const notionalUsd = Math.floor(summary.totalEquityUsd * (this.state.risk.maxPositionPct / 100) * 100) / 100;
         if (!Number.isFinite(notionalUsd) || notionalUsd < 10) continue;
+
+        // Re-check immediately before execution so a pause/stop during evaluation wins.
+        if (this.state.status !== 'running') break;
 
         await this.openManualOrder({
           symbol,

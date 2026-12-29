@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: alv3-paper
+    runtime: node
+    region: frankfurt
+    plan: starter
+    branch: feature/grok-atr-ema200-primary
+    buildCommand: npm install --include=dev --no-audit --no-fund && npm run lint && npm test && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: false
+    disk:
+      name: alv3-paper-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ALV3_DATA_DIR
+        value: /var/data

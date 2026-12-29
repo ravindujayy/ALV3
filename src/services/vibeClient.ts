@@ -278,7 +278,8 @@ export interface ValidationError {
 
 export interface MonteCarloRiskReport {
   ok: true;
-  method: 'bootstrap-with-replacement';
+  method: 'bootstrap-with-replacement' | 'moving-block-bootstrap';
+  blockLength: number | null;
   simulations: number;
   tradesPerSimulation: number;
   startingEquity: number;
@@ -297,6 +298,7 @@ export interface FullValidationReport {
   generatedAt: string;
   monteCarlo: MonteCarloReport | ValidationError;
   bootstrapRisk: MonteCarloRiskReport | ValidationError;
+  blockBootstrapRisk: MonteCarloRiskReport | ValidationError;
   bootstrapSharpe: BootstrapReport | ValidationError;
   walkForward: WalkForwardReport | ValidationError;
 }

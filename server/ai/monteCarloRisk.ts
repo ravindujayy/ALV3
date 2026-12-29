@@ -6,12 +6,17 @@ export interface MonteCarloRiskInput {
   tradesPerSimulation?: number;
   /** Decimal fraction: 0.2 means a 20% peak-to-trough drawdown threshold. */
   drawdownThresholdPct?: number;
+  /** IID resampling is the compatibility default; moving-block resampling preserves short-range trade order. */
+  resamplingMethod?: 'iid' | 'moving-block';
+  /** Contiguous trades per sampled block. Defaults to floor(sqrt(sample size)) for moving-block mode. */
+  blockLength?: number;
   seed?: number;
 }
 
 export interface MonteCarloRiskReport {
   ok: true;
-  method: 'bootstrap-with-replacement';
+  method: 'bootstrap-with-replacement' | 'moving-block-bootstrap';
+  blockLength: number | null;
   simulations: number;
   tradesPerSimulation: number;
   startingEquity: number;
@@ -65,6 +70,10 @@ export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskRep
   const simulations = input.simulations ?? 2_000;
   const tradesPerSimulation = input.tradesPerSimulation ?? pnls.length;
   const drawdownThresholdPct = input.drawdownThresholdPct ?? 0.2;
+  const resamplingMethod = input.resamplingMethod ?? 'iid';
+  const blockLength = resamplingMethod === 'moving-block'
+    ? (input.blockLength ?? Math.max(2, Math.floor(Math.sqrt(pnls.length))))
+    : null;
   const seed = Math.trunc(input.seed ?? 42) >>> 0;
 
   if (!Number.isFinite(startingEquity) || startingEquity <= 0) {
@@ -79,6 +88,12 @@ export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskRep
   if (!Number.isFinite(drawdownThresholdPct) || drawdownThresholdPct <= 0 || drawdownThresholdPct >= 1) {
     throw new Error('Drawdown threshold must be greater than 0 and less than 1.');
   }
+  if (resamplingMethod !== 'iid' && resamplingMethod !== 'moving-block') {
+    throw new Error('Resampling method must be iid or moving-block.');
+  }
+  if (blockLength !== null && (!Number.isInteger(blockLength) || blockLength < 2 || blockLength > pnls.length)) {
+    throw new Error('Block length must be an integer between 2 and the observed trade count.');
+  }
 
   const random = makeRandom(seed);
   const endingEquities: number[] = [];
@@ -91,8 +106,29 @@ export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskRep
     let peak = startingEquity;
     let maxDrawdown = 0;
 
-    for (let trade = 0; trade < tradesPerSimulation; trade += 1) {
-      equity += pnls[Math.floor(random() * pnls.length)];
+    let sampledTrades = 0;
+    while (sampledTrades < tradesPerSimulation) {
+      if (resamplingMethod === 'iid') {
+        equity += pnls[Math.floor(random() * pnls.length)];
+        sampledTrades += 1;
+      } else {
+        const length = blockLength as number;
+        const start = Math.floor(random() * (pnls.length - length + 1));
+        for (let offset = 0; offset < length && sampledTrades < tradesPerSimulation; offset += 1) {
+          equity += pnls[start + offset];
+          sampledTrades += 1;
+          if (equity > peak) peak = equity;
+          const drawdown = peak > 0 ? Math.max(0, (peak - equity) / peak) : 1;
+          if (drawdown > maxDrawdown) maxDrawdown = drawdown;
+          if (equity <= 0) {
+            equity = 0;
+            maxDrawdown = 1;
+            sampledTrades = tradesPerSimulation;
+            break;
+          }
+        }
+        continue;
+      }
       if (equity > peak) peak = equity;
       const drawdown = peak > 0 ? Math.max(0, (peak - equity) / peak) : 1;
       if (drawdown > maxDrawdown) maxDrawdown = drawdown;
@@ -119,7 +155,8 @@ export function runMonteCarloRisk(input: MonteCarloRiskInput): MonteCarloRiskRep
 
   return {
     ok: true,
-    method: 'bootstrap-with-replacement',
+    method: resamplingMethod === 'moving-block' ? 'moving-block-bootstrap' : 'bootstrap-with-replacement',
+    blockLength,
     simulations,
     tradesPerSimulation,
     startingEquity,

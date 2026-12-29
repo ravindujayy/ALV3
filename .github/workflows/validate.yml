@@ -27,6 +27,9 @@ jobs:
       - name: Monte Carlo risk diagnostics tests
         run: bun test tests/monteCarloRisk.test.ts
 
+      - name: Vibe validation bootstrap integration tests
+        run: bun test tests/vibeValidationBootstrap.test.ts
+
       - name: Scalp integrity tests
         run: bun test tests/scalpBacktestIntegrity.test.ts
 

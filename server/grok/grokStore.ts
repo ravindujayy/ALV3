@@ -194,6 +194,8 @@ export interface GrokOrderInput {
   invalidationReason?: string;
   executionMode?: 'ANALYSIS' | 'PAPER';
   allowDuplicate?: boolean;
+  /** Internal flag for scheduler-originated PAPER entries. */
+  automatic?: boolean;
 }
 
 export interface GrokEvidenceImportInput {
@@ -722,6 +724,9 @@ export class GrokStore {
     if (input.executionMode === 'ANALYSIS') {
       throw new Error('ANALYSIS mode is read-only — order execution blocked.');
     }
+    if (input.automatic && this.state.status !== 'running') {
+      throw new Error('Automatic PAPER entry cancelled because Grok Bot is not running.');
+    }
     if (this.state.status === 'emergency_stopped') {
       throw new Error('Cannot open PAPER orders while Grok Bot is emergency stopped.');
     }
@@ -791,6 +796,9 @@ export class GrokStore {
     }
 
     const ticker = await this.tickerFetcher(check.normalized);
+    if (input.automatic && this.state.status !== 'running') {
+      throw new Error('Automatic PAPER entry cancelled because Grok Bot was paused or stopped during price lookup.');
+    }
     if (!Number.isFinite(ticker.price) || ticker.price <= 0) {
       throw new Error(`Unable to obtain valid market price for ${check.normalized}.`);
     }
@@ -920,6 +928,7 @@ export class GrokStore {
           takeProfitPct,
           strategyId,
           executionMode: 'PAPER',
+          automatic: true,
           note: 'Automatic closed-candle strategy execution (PAPER).',
           entryExplanation: rule.summary,
           invalidationReason: `Closed 4h candle signal invalidated at the configured ${stopLossPct}% stop loss.`,

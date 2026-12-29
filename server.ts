@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalPaperBot } from './server/paperBot.ts';
 import { runMultiPairScan } from './server/multiPairScanner.ts';
-import { fetchMarketKlines, fetchMarketTicker, INTERVAL_MS } from './server/ai/marketData.ts';
+import { fetchMarketKlines, fetchMarketTicker } from './server/ai/marketData.ts';
 import { buildIndicatorSnapshot } from './server/ai/indicators.ts';
 import { validateStrategyConfig } from './server/ai/strategyEngine.ts';
 import {

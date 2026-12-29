@@ -83,7 +83,7 @@ describe('research replay readiness safeguards', () => {
     assert.deepEqual(validateReplayCandles(clean, '1h', NOW), []);
     const duplicate = clean.slice(); duplicate[20] = { ...duplicate[19] };
     assert.ok(validateReplayCandles(duplicate, '1h', NOW).some((reason) => reason.includes('duplicated')));
-    const gapped = clean.slice(); gapped[20] = { ...gapped[20], openTime: gapped[20].openTime + 60 * 60_000 };
+    const gapped = clean.map((c, i) => i >= 20 ? { ...c, openTime: c.openTime + 60 * 60_000, closeTime: c.closeTime + 60 * 60_000 } : c);
     assert.ok(validateReplayCandles(gapped, '1h', NOW).some((reason) => reason.includes('missing candle')));
     const unclosed = clean.slice(); unclosed[10] = { ...unclosed[10], closed: false };
     assert.ok(validateReplayCandles(unclosed, '1h', NOW).some((reason) => reason.includes('unclosed')));

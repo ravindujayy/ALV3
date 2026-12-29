@@ -29,7 +29,8 @@ Example manifest shape:
     "timeframe": "1h",
     "direction": "LONG",
     "marketType": "spot",
-    "entryLong": { "logic": "AND", "conditions": [] },
+    "entryLong": { "logic": "AND", "conditions": [{ "left": { "kind": "indicator", "indicator": "price" }, "operator": "crosses_above", "right": { "kind": "indicator", "indicator": "ema", "period": 20 } }] },
+    "exitLong": { "logic": "AND", "conditions": [{ "left": { "kind": "indicator", "indicator": "price" }, "operator": "crosses_below", "right": { "kind": "indicator", "indicator": "ema", "period": 20 } }] },
     "risk": {
       "stopLossType": "percent", "stopLossValue": 2,
       "takeProfitType": "percent", "takeProfitValue": 4,

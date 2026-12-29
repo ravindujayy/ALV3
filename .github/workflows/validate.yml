@@ -45,5 +45,20 @@ jobs:
       - name: Scalp profitability diagnostics tests
         run: bun test tests/scalpProfitability.test.ts
 
+      - name: Market data integrity tests
+        run: bun test tests/marketDataIntegrity.test.ts
+
+      - name: Strategy fragility audit tests
+        run: bun test tests/strategyFragilityAudit.test.ts
+
+      - name: Execution reconciliation tests
+        run: bun test tests/executionReconciliation.test.ts
+
+      - name: Evidence provenance tests
+        run: bun test tests/researchEvidenceProvenance.test.ts
+
+      - name: Evidence store authentication and integrity tests
+        run: bun test tests/researchEvidenceStore.test.ts
+
       - name: Build frontend
         run: bun run build

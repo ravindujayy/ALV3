@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/grok-atr-ema200-primary
+      - research/adaptive-ema-2026
   pull_request:
     branches:
       - main
+      - feature/grok-atr-ema200-primary
 
 permissions:
   contents: read

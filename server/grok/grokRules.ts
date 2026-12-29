@@ -238,10 +238,11 @@ export function computeGrokSignals(
     const closes = candles.map((c) => c.close);
     const ema20 = computeEMA(closes, 20);
     const ema50 = computeEMA(closes, 50);
+    const ema200 = computeEMA(closes, 200);
     return channelSignals.map((signal, i) => {
-      if (!signal || ema20[i] === null || ema50[i] === null) return null;
-      if (signal === 'LONG' && !(ema20[i]! > ema50[i]! && ema50[i]! > (computeEMA(closes, 200)[i] ?? Infinity))) return null;
-      if (signal === 'SHORT' && !(ema20[i]! < ema50[i]! && ema50[i]! < (computeEMA(closes, 200)[i] ?? -Infinity))) return null;
+      if (!signal || ema20[i] === null || ema50[i] === null || ema200[i] === null) return null;
+      if (signal === 'LONG' && !(ema20[i]! > ema50[i]! && ema50[i]! > ema200[i]!)) return null;
+      if (signal === 'SHORT' && !(ema20[i]! < ema50[i]! && ema50[i]! < ema200[i]!)) return null;
       return signal;
     });
   }

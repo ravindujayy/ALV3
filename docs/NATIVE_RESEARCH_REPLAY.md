@@ -52,7 +52,7 @@ The example is a schema illustration, not a recommended trading strategy. A real
 3. Re-validate the stored manifest hash and require exact strategy ID/version and matching symbol, timeframe, direction and market type.
 4. Split candles chronologically into train, validation and holdout windows, with embargo bars between windows.
 5. Run each window independently through `runBacktestOnCandles`. Signals are evaluated on a closed bar and fills are modeled on the next bar by the existing engine.
-6. Apply the more conservative of the strategy's declared costs and proposal costs. The initial adapter is spot-only and uses taker fees; perpetual funding/borrow replay is deliberately unsupported.
+6. Apply the more conservative of the strategy's declared costs and proposal costs. The initial adapter is spot-only, long-only and uses taker fees; short/margin and perpetual funding/borrow replay are deliberately unsupported.
 7. Persist summary metrics and mark the holdout range consumed. A proposal can be replayed once, and future proposals cannot reuse an overlapping consumed replay range.
 
 ## Safety boundaries

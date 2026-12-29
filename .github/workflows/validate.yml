@@ -24,6 +24,9 @@ jobs:
       - name: Type-check
         run: bun run lint
 
+      - name: Research proposal validation tests
+        run: bun test tests/researchProposal.test.ts
+
       - name: Monte Carlo risk diagnostics tests
         run: bun test tests/monteCarloRisk.test.ts
 

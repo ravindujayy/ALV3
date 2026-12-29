@@ -266,7 +266,7 @@ function createInitialState(): GrokPersistedState {
     namespace: { ...GROK_PAPER_NAMESPACE },
     status: 'stopped',
     pauseReason: null,
-    activeStrategyId: 'grok_atr_ema200',
+    activeStrategyId: 'grok_atr_breakout',
     symbols: [...DEFAULT_GROK_CRYPTO_SYMBOLS],
     risk: { ...DEFAULT_RISK },
     cashBalanceUsd: DEFAULT_RISK.startingCapitalUsd,

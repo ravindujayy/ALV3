@@ -49,7 +49,7 @@ function resolveNativeStrategy(proposal: NormalizedResearchProposal): StrategyCo
     throw new Error('No native ALV3 rule adapter matches this strategy ID and version.');
   }
   if (proposal.marketType !== 'spot') throw new Error('The first native replay adapter supports spot markets only; perpetual funding/borrow replay is not enabled.');
-  if (proposal.direction === 'FLAT') throw new Error('A FLAT proposal does not contain an executable strategy configuration.');
+  if (proposal.direction !== 'LONG') throw new Error('The first native spot replay adapter is long-only; short and flat proposals require a separately audited margin/perpetual model.');
   const manifest = proposal.configManifest;
   if (!isRecord(manifest) || Object.keys(manifest).sort().join(',') !== 'engine,engineVersion,strategyConfig' ||
       manifest.engine !== ENGINE_ID || manifest.engineVersion !== ALV3_RULE_ADAPTER_VERSION || !isRecord(manifest.strategyConfig)) {
@@ -66,11 +66,8 @@ function resolveNativeStrategy(proposal: NormalizedResearchProposal): StrategyCo
   if (config.symbol !== proposal.symbol || config.timeframe !== proposal.timeframe || config.marketType !== 'spot') {
     throw new Error('Strategy configuration symbol, timeframe or market type does not match the proposal.');
   }
-  if (proposal.direction === 'LONG' && config.direction !== 'LONG' && config.direction !== 'BOTH') {
-    throw new Error('Proposal direction LONG conflicts with the native strategy configuration.');
-  }
-  if (proposal.direction === 'SHORT' && config.direction !== 'SHORT' && config.direction !== 'BOTH') {
-    throw new Error('Proposal direction SHORT conflicts with the native strategy configuration.');
+  if (config.direction !== 'LONG') {
+    throw new Error('Native spot replay requires an explicitly LONG-only strategy configuration.');
   }
   return {
     ...config,

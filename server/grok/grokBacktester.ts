@@ -164,6 +164,12 @@ export function runGrokBacktest(opts: GrokBacktestOptions): GrokBacktestReport {
     idx < trainEnd ? 'TRAIN' : idx < valEnd ? 'VALIDATION' : 'HOLDOUT';
 
   const signals = computeGrokSignals(opts.strategyId, closed);
+  const atr14: Array<number | null> = new Array(closed.length).fill(null);
+  if (opts.strategyId === 'grok_atr_ema200') {
+    const tr = closed.map((c, i) => i === 0 ? c.high - c.low : Math.max(c.high - c.low, Math.abs(c.high - closed[i - 1].close), Math.abs(c.low - closed[i - 1].close)));
+    let rolling = 0;
+    for (let i = 0; i < tr.length; i++) { rolling += tr[i]; if (i >= 14) rolling -= tr[i - 14]; if (i >= 13) atr14[i] = rolling / 14; }
+  }
   const trades: GrokBacktestTrade[] = [];
   const equityCurve: GrokBacktestReport['equityCurve'] = [];
 
@@ -249,14 +255,15 @@ export function runGrokBacktest(opts: GrokBacktestOptions): GrokBacktestReport {
     // Open strictly from previous closed bar signal at current bar open
     const sig = signals[i - 1];
     if (!active && sig && equity > 100 && i < closed.length - 1) {
-      const notionalUsd = Math.max(25, equity * (positionPct / 100));
       const entryPrice = bar.open;
+      const signalAtr = atr14[i - 1];
+      const atrStopDistance = opts.strategyId === 'grok_atr_ema200' && signalAtr !== null ? signalAtr * 2 : entryPrice * (stopLossPct / 100);
+      const riskBudgetUsd = opts.strategyId === 'grok_atr_ema200' ? equity * 0.005 : equity * (positionPct / 100) * (stopLossPct / 100);
+      const riskSizedNotional = riskBudgetUsd / Math.max(atrStopDistance / entryPrice, 0.0001);
+      const notionalUsd = Math.max(25, Math.min(equity * (positionPct / 100), opts.strategyId === 'grok_atr_ema200' ? riskSizedNotional : equity * (positionPct / 100)));
       const qty = notionalUsd / entryPrice;
       const entryCostUsd = notionalUsd * oneWayCostRate;
-      const slPrice =
-        sig === 'LONG'
-          ? entryPrice * (1 - stopLossPct / 100)
-          : entryPrice * (1 + stopLossPct / 100);
+      const slPrice = sig === 'LONG' ? entryPrice - atrStopDistance : entryPrice + atrStopDistance;
       const tpPrice =
         sig === 'LONG'
           ? entryPrice * (1 + takeProfitPct / 100)

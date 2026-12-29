@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { timingSafeEqual } from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +50,8 @@ import { DEFAULT_DEEP_TARGETS, listCachedHistoryMeta, loadHistoricalDataset } fr
 import { loadHoldoutRegistry } from './server/vibe/vibeHoldout.ts';
 import { VibePhase4Store } from './server/vibe/vibePhase4.ts';
 import { VibeForwardShadowStore } from './server/vibe/vibeForwardShadow.ts';
+import { validateResearchProposal } from './server/integrations/researchProposal.ts';
+import { ResearchProposalStore } from './server/integrations/researchProposalStore.ts';
 import type { MarketInterval, StrategyStatus } from './src/aiTypes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -72,6 +75,15 @@ const VALID_STRAT_STATUSES = new Set<StrategyStatus>([
   'PAUSED',
   'REJECTED',
 ]);
+
+function hasResearchAdapterToken(req: Request): boolean {
+  const expected = process.env.RESEARCH_ADAPTER_INGEST_TOKEN || '';
+  const supplied = req.get('x-research-ingest-token') || '';
+  if (!expected || !supplied) return false;
+  const expectedBytes = Buffer.from(expected, 'utf8');
+  const suppliedBytes = Buffer.from(supplied, 'utf8');
+  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+}
 
 function parseInterval(raw: unknown): MarketInterval {
   return typeof raw === 'string' && VALID_INTERVALS.has(raw as MarketInterval)
@@ -160,6 +172,7 @@ async function startServer() {
   const vibeResearchScheduler = new VibeResearchScheduler(vibeDiscoveryStore);
   const vibePhase4Store = new VibePhase4Store();
   const vibeForwardShadow = new VibeForwardShadowStore();
+  const researchProposalStore = new ResearchProposalStore();
   vibeForwardShadow.startSchedulerIfActive({ runCatchUpTick: true, catchUpDelayMs: 3_000 });
   const liveManager = new LiveTradingManager();
 
@@ -1210,6 +1223,43 @@ async function startServer() {
     } catch (err) {
       res.status(400).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+  // External framework intake is disabled unless a server-side token is configured.
+  // These endpoints accept and list research evidence only; they never invoke PAPER or LIVE execution.
+  app.get('/api/vibe/research-proposals', (req: Request, res: Response) => {
+    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
+      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
+      return;
+    }
+    if (!hasResearchAdapterToken(req)) {
+      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
+      return;
+    }
+    const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 100;
+    res.json({ ok: true, count: researchProposalStore.count, proposals: researchProposalStore.list(rawLimit), executionAllowed: false });
+  });
+
+  app.post('/api/vibe/research-proposals', (req: Request, res: Response) => {
+    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
+      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
+      return;
+    }
+    if (!hasResearchAdapterToken(req)) {
+      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
+      return;
+    }
+    const validation = validateResearchProposal(req.body, { now: Date.now() });
+    if (!validation.ok) {
+      res.status(400).json({ ok: false, code: validation.code, error: validation.message, executionAllowed: false });
+      return;
+    }
+    const appended = researchProposalStore.append(validation.proposal);
+    if (!appended.ok) {
+      res.status(409).json({ ok: false, code: appended.code, error: appended.message, executionAllowed: false });
+      return;
+    }
+    res.status(201).json({ ok: true, proposal: appended.proposal, total: appended.total, executionAllowed: false });
   });
 
   app.post('/api/vibe/research', async (req: Request, res: Response) => {

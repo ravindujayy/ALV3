@@ -922,7 +922,7 @@ export class GrokStore {
     return opened;
   }
 
-  async tick(): Promise<{ updated: number; closed: number; error: string | null; state: GrokPublicState }> {
+  async tick(): Promise<{ updated: number; closed: number; opened: number; error: string | null; state: GrokPublicState }> {
     this.ensureDailyBucket();
     let updated = 0;
     let closed = 0;

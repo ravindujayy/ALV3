@@ -55,6 +55,7 @@ import { ResearchProposalStore } from './server/integrations/researchProposalSto
 import { assessResearchReplayReadiness } from './server/integrations/researchReplayReadiness.ts';
 import { nativeResearchAdapterKey, runNativeResearchReplay } from './server/integrations/researchReplayEngine.ts';
 import { ResearchReplayStore } from './server/integrations/researchReplayStore.ts';
+import { createResearchEvidenceRouter } from './server/integrations/researchEvidenceRouter.ts';
 import { isResearchAdapterAuthorized } from './server/integrations/researchAdapterAuth.ts';
 import type { ExchangeSource, MarketInterval, StrategyStatus } from './src/aiTypes.ts';
 
@@ -1228,55 +1229,12 @@ async function startServer() {
     }
   });
 
-  // External framework intake is disabled unless a server-side token is configured.
-  // These endpoints accept and list research evidence only; they never invoke PAPER or LIVE execution.
-  app.get('/api/vibe/research-proposals', (req: Request, res: Response) => {
-    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
-      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
-      return;
-    }
-    if (!hasResearchAdapterToken(req)) {
-      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
-      return;
-    }
-    const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 100;
-    res.json({ ok: true, count: researchProposalStore.count, proposals: researchProposalStore.list(rawLimit), executionAllowed: false });
-  });
-
-  app.get('/api/vibe/research-replays', (req: Request, res: Response) => {
-    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
-      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
-      return;
-    }
-    if (!hasResearchAdapterToken(req)) {
-      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
-      return;
-    }
-    const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 50;
-    res.json({ ok: true, count: researchReplayStore.count, replays: researchReplayStore.list(rawLimit), executionAllowed: false });
-  });
-
-  app.post('/api/vibe/research-proposals', (req: Request, res: Response) => {
-    if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {
-      res.status(503).json({ ok: false, code: 'RESEARCH_INGEST_DISABLED', executionAllowed: false });
-      return;
-    }
-    if (!hasResearchAdapterToken(req)) {
-      res.status(401).json({ ok: false, code: 'UNAUTHORIZED', executionAllowed: false });
-      return;
-    }
-    const validation = validateResearchProposal(req.body, { now: Date.now() });
-    if (!validation.ok) {
-      res.status(400).json({ ok: false, code: validation.code, error: validation.message, executionAllowed: false });
-      return;
-    }
-    const appended = researchProposalStore.append(validation.proposal);
-    if (!appended.ok) {
-      res.status(409).json({ ok: false, code: appended.code, error: appended.message, executionAllowed: false });
-      return;
-    }
-    res.status(201).json({ ok: true, proposal: appended.proposal, total: appended.total, executionAllowed: false });
-  });
+  // Research evidence endpoints are isolated from the PAPER execution services.
+  app.use(createResearchEvidenceRouter({
+    proposalStore: researchProposalStore,
+    replayStore: researchReplayStore,
+    getExpectedToken: () => process.env.RESEARCH_ADAPTER_INGEST_TOKEN,
+  }));
 
   app.get('/api/vibe/research-proposals/:id/replay-readiness', (req: Request, res: Response) => {
     if (!process.env.RESEARCH_ADAPTER_INGEST_TOKEN) {

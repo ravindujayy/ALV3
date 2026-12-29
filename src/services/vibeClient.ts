@@ -1364,3 +1364,9 @@ export const runResearchProposalReplay = (token: string, proposalId: string) =>
     `/api/vibe/research-proposals/${encodeURIComponent(proposalId)}/replay`,
     { method: 'POST', headers: { 'x-research-ingest-token': token } }
   );
+
+export const fetchResearchReplays = (token: string, limit = 100) =>
+  reqJson<{ ok: boolean; count: number; replays: ResearchReplayResultView[]; executionAllowed: false }>(
+    `/api/vibe/research-replays?limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`,
+    { headers: { 'x-research-ingest-token': token } }
+  );

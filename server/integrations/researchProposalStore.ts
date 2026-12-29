@@ -88,6 +88,10 @@ export class ResearchProposalStore {
     return { ok: true, proposal, total: next.proposals.length };
   }
 
+  get(proposalId: string): NormalizedResearchProposal | null {
+    return this.state.proposals.find((item) => item.proposalId === proposalId) ?? null;
+  }
+
   list(limit = 100): NormalizedResearchProposal[] {
     const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(200, Math.floor(limit))) : 100;
     return this.state.proposals.slice(-safeLimit).reverse();

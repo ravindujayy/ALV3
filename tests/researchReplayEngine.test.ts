@@ -25,7 +25,7 @@ function makeProposal(overrides: Partial<ResearchProposalInput> = {}) {
     proposalId: 'native-replay-test-1', source: 'custom-research', adapterVersion: '1.0.0', upstreamRevision: 'commit-123abc',
     strategyId: ALV3_RULE_ADAPTER_ID, strategyVersion: ALV3_RULE_ADAPTER_VERSION, configHash: hashResearchConfigManifest(manifest), configManifest: manifest,
     symbol: 'BTCUSDT', marketType: 'spot', timeframe: '1h', direction: 'LONG', confidence: 0.75, rationale: 'Native EMA crossover configuration for deterministic replay.',
-    generatedAt: NOW - 30_000, expiresAt: NOW + 120_000, observedAt: NOW - 20_000, dataSource: 'binance-public-ohlcv', dataTimestamp: NOW - 40_000, sampleSize: 500,
+    generatedAt: NOW - 30_000, expiresAt: NOW + 120_000, observedAt: NOW - 35_000, dataSource: 'binance-public-ohlcv', dataTimestamp: NOW - 40_000, sampleSize: 500,
     costModel: { feeBps: 10, slippageBps: 3, spreadBps: 4 }, ...overrides,
   };
   const result = validateResearchProposal(input, { now: NOW });

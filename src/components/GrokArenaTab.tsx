@@ -72,6 +72,7 @@ export function GrokArenaTab() {
     (side === 'all' || t.side === side) && (!symbol || t.symbol.toLowerCase().includes(symbol.toLowerCase()))
   ), [stats.sorted, side, symbol]);
   const sessions = Array.isArray(dataset?.model?.sessions) ? dataset?.model?.sessions as Array<Record<string, any>> : [];
+  const modelSummary = (dataset?.model?.summary ?? dataset?.model ?? {}) as Record<string, any>;
   const feed = [...(dataset?.feed ?? [])].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 15);
 
   return <div className="space-y-5">
@@ -88,6 +89,15 @@ export function GrokArenaTab() {
       <KpiCard label="Win rate" value={percent(stats.winRate)} meta={stats.wins + ' wins · ' + stats.losses + ' losses'} />
       <KpiCard label="Profit factor" value={Number.isFinite(stats.profitFactor) ? stats.profitFactor.toFixed(2) : '∞'} meta={'Max drawdown ' + stats.maxDrawdown.toFixed(2) + '%'} />
     </div>
+    <Panel className="p-4">
+      <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-semibold text-white">Tradytics reported Arena stats</h3><p className="text-xs text-slate-500">Source-reported model summary · separate from our ledger reconstruction</p></div><StatusBadge label={modelSummary.status || 'Cached snapshot'} tone="info" /></div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <KpiCard label="Arena equity" value={typeof modelSummary.equity_usd === 'number' ? money(modelSummary.equity_usd) : '—'} meta={typeof modelSummary.total_return_pct === 'number' ? percent(modelSummary.total_return_pct) + ' total return' : 'Not available'} />
+        <KpiCard label="Arena win rate" value={typeof modelSummary.win_rate_pct === 'number' ? percent(modelSummary.win_rate_pct) : '—'} meta={typeof modelSummary.closed_trades === 'number' ? modelSummary.closed_trades + ' closed trades' : 'Not available'} />
+        <KpiCard label="Arena profit factor" value={typeof modelSummary.profit_factor === 'number' ? modelSummary.profit_factor.toFixed(2) : '—'} meta="Reported by Tradytics" />
+        <KpiCard label="Arena max drawdown" value={typeof modelSummary.max_drawdown_pct === 'number' ? percent(-Math.abs(modelSummary.max_drawdown_pct)) : '—'} meta="Reported by Tradytics" tone="negative" />
+      </div>
+    </Panel>
     <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
       <Panel className="p-4 xl:col-span-2">
         <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-semibold text-white">Reconstructed equity curve</h3><p className="text-xs text-slate-500">Chronological realized trade P&L · $100,000 start</p></div><StatusBadge label={trades.length ? 'Calculated' : 'No data'} tone={trades.length ? 'positive' : 'neutral'} /></div>

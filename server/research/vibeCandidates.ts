@@ -486,4 +486,168 @@ export const VIBE_CANDIDATES: StrategyCandidateDef[] = [
       return null;
     },
   },
+
+  {
+    id: 'adaptive_ema_a_9_21',
+    engine: 'vibe',
+    name: 'Adaptive EMA A — 9/21 Momentum Pullback',
+    version: '1.0.0-research',
+    isBaseline: false,
+    summary: 'Fast EMA9/21 directional filter with a pullback/reclaim trigger, RSI/ADX/relative-volume confirmation, and 1.5 ATR stop with 1.2R target.',
+    defaultRisk: {
+      riskPerTradePct: 0.5,
+      dailyLossLimitPct: 2,
+      maxPositionPct: 20,
+      maxConsecutiveLossesPause: 3,
+      cooldownBarsAfterLoss: 2,
+      partialExitEnabled: false,
+      trailingStopEnabled: false,
+      atrTrailMult: 1.5,
+      maxHoldBars: 48,
+    },
+    evaluate: (candles, frame, i) => {
+      if (i < 55) return null;
+      const c = candles[i];
+      const prev = candles[i - 1];
+      const e9 = frame.ema9[i];
+      const e21 = frame.ema21[i];
+      const e9Prev = frame.ema9[i - 1];
+      const e21Prev = frame.ema21[i - 1];
+      const rsi = frame.rsi14[i];
+      const rsiPrev = frame.rsi14[i - 1];
+      const adx = frame.adx14[i];
+      const atr = frame.atr14[i];
+      const relVol = frame.relVol[i] ?? 0;
+      if (e9 === null || e21 === null || e9Prev === null || e21Prev === null || rsi === null || rsiPrev === null || adx === null || atr === null || atr <= 0) return null;
+      if (adx < 18 || relVol < 1.0 || frame.regimes[i] === 'HIGH_VOL') return null;
+      const stop = (atr * 1.5 / c.close) * 100;
+      const sl = clampPct(stop, 0.2, 8);
+      const tp = clampPct(sl * 1.2, 0.24, 9.6);
+      if (e9 > e21 && e9 >= e9Prev && prev.low <= e9Prev * 1.004 && c.close > e9 && c.close > prev.high && rsi > 50 && rsi > rsiPrev) {
+        return { setupId: 'adaptive_ema_a_long', side: 'LONG', regime: frame.regimes[i], stopLossPct: sl, takeProfitPct: tp, entryReason: 'EMA9/21 bullish structure; EMA9 pullback reclaimed with RSI, ADX and volume confirmation.', invalidation: 'Close below structural ATR stop or EMA21 trend failure.' };
+      }
+      if (e9 < e21 && e9 <= e9Prev && prev.high >= e9Prev * 0.996 && c.close < e9 && c.close < prev.low && rsi < 50 && rsi < rsiPrev) {
+        return { setupId: 'adaptive_ema_a_short', side: 'SHORT', regime: frame.regimes[i], stopLossPct: sl, takeProfitPct: tp, entryReason: 'EMA9/21 bearish structure; EMA9 pullback rejected with RSI, ADX and volume confirmation.', invalidation: 'Close above structural ATR stop or EMA21 trend failure.' };
+      }
+      return null;
+    },
+  },
+  {
+    id: 'adaptive_ema_b_20_50',
+    engine: 'vibe',
+    name: 'Adaptive EMA B — 20/50 Trend Pullback',
+    version: '1.0.0-research',
+    isBaseline: false,
+    summary: 'EMA20/50 trend filter with EMA20 pullback and momentum recovery; 1.5 ATR stop and 1.2R target.',
+    defaultRisk: {
+      riskPerTradePct: 0.5, dailyLossLimitPct: 2, maxPositionPct: 20,
+      maxConsecutiveLossesPause: 3, cooldownBarsAfterLoss: 2,
+      partialExitEnabled: false, trailingStopEnabled: false, atrTrailMult: 1.5, maxHoldBars: 48,
+    },
+    evaluate: (candles, frame, i) => {
+      if (i < 55) return null;
+      const c = candles[i], prev = candles[i - 1];
+      const e20 = frame.ema20[i], e50 = frame.ema50[i], e50Prev5 = frame.ema50[i - 5];
+      const rsi = frame.rsi14[i], rsiPrev = frame.rsi14[i - 1];
+      const adx = frame.adx14[i], atr = frame.atr14[i], relVol = frame.relVol[i] ?? 0;
+      if (e20 === null || e50 === null || e50Prev5 === null || rsi === null || rsiPrev === null || adx === null || atr === null || atr <= 0) return null;
+      if (adx < 18 || relVol < 1 || frame.regimes[i] === 'HIGH_VOL') return null;
+      const sl = clampPct((atr * 1.5 / c.close) * 100, 0.2, 8);
+      const tp = clampPct(sl * 1.2, 0.24, 9.6);
+      if (e20 > e50 && e50 > e50Prev5 && prev.low <= e20 * 1.006 && c.close > e20 && c.close > prev.high && rsi > 50 && rsi > rsiPrev) {
+        return { setupId: 'adaptive_ema_b_long', side: 'LONG', regime: frame.regimes[i], stopLossPct: sl, takeProfitPct: tp, entryReason: 'Rising EMA20/50 bullish trend; EMA20 pullback reclaimed with RSI, ADX and volume confirmation.', invalidation: 'ATR stop or EMA50 trend failure.' };
+      }
+      if (e20 < e50 && e50 < e50Prev5 && prev.high >= e20 * 0.994 && c.close < e20 && c.close < prev.low && rsi < 50 && rsi < rsiPrev) {
+        return { setupId: 'adaptive_ema_b_short', side: 'SHORT', regime: frame.regimes[i], stopLossPct: sl, takeProfitPct: tp, entryReason: 'Falling EMA20/50 bearish trend; EMA20 pullback rejected with RSI, ADX and volume confirmation.', invalidation: 'ATR stop or EMA50 trend failure.' };
+      }
+      return null;
+    },
+  },
+  {
+    id: 'adaptive_ema_c_hybrid',
+    engine: 'vibe',
+    name: 'Adaptive EMA C — 20/50 Trend + 9/21 Trigger',
+    version: '1.0.0-research',
+    isBaseline: false,
+    summary: 'Hybrid: EMA20/50 sets trend direction, EMA9/21 confirms a pullback/reclaim; RSI/ADX/relative-volume filters; 1.5 ATR stop and 1.2R target.',
+    defaultRisk: {
+      riskPerTradePct: 0.5, dailyLossLimitPct: 2, maxPositionPct: 20,
+      maxConsecutiveLossesPause: 3, cooldownBarsAfterLoss: 2,
+      partialExitEnabled: false, trailingStopEnabled: false, atrTrailMult: 1.5, maxHoldBars: 48,
+    },
+    evaluate: (candles, frame, i) => {
+      if (i < 55) return null;
+      const c = candles[i], prev = candles[i - 1];
+      const e9 = frame.ema9[i], e21 = frame.ema21[i], e9Prev = frame.ema9[i - 1], e21Prev = frame.ema21[i - 1];
+      const e20 = frame.ema20[i], e50 = frame.ema50[i], e50Prev5 = frame.ema50[i - 5];
+      const rsi = frame.rsi14[i], rsiPrev = frame.rsi14[i - 1];
+      const adx = frame.adx14[i], atr = frame.atr14[i], relVol = frame.relVol[i] ?? 0;
+      if ([e9,e21,e9Prev,e21Prev,e20,e50,e50Prev5,rsi,rsiPrev,atr].some(v => v === null) || adx === null || atr === null || atr <= 0) return null;
+      if (adx < 18 || relVol < 1 || frame.regimes[i] === 'HIGH_VOL') return null;
+      const sl = clampPct((atr * 1.5 / c.close) * 100, 0.2, 8);
+      const tp = clampPct(sl * 1.2, 0.24, 9.6);
+      if (e20! > e50! && e50! > e50Prev5! && e9! > e21! && e9! >= e9Prev! && prev.low <= e21! * 1.006 && c.close > e9! && c.close > prev.high && rsi! > 50 && rsi! > rsiPrev!) {
+        return { setupId: 'adaptive_ema_c_long', side: 'LONG', regime: frame.regimes[i], stopLossPct: sl, takeProfitPct: tp, entryReason: 'EMA20/50 rising trend with EMA9/21 pullback reclaim, RSI, ADX and volume confirmation.', invalidation: 'ATR stop or EMA50 trend failure.' };
+      }
+      if (e20! < e50! && e50! < e50Prev5! && e9! < e21! && e9! <= e9Prev! && prev.high >= e21! * 0.994 && c.close < e9! && c.close < prev.low && rsi! < 50 && rsi! < rsiPrev!) {
+        return { setupId: 'adaptive_ema_c_short', side: 'SHORT', regime: frame.regimes[i], stopLossPct: sl, takeProfitPct: tp, entryReason: 'EMA20/50 falling trend with EMA9/21 pullback rejection, RSI, ADX and volume confirmation.', invalidation: 'ATR stop or EMA50 trend failure.' };
+      }
+      return null;
+    },
+  },
+
+
+  {
+    id: 'adaptive_donchian_ema200_breakout',
+    engine: 'vibe',
+    name: 'Adaptive D — EMA200 + 24-Bar Breakout',
+    version: '1.0.0-research',
+    isBaseline: false,
+    summary: 'Long-only trend continuation: EMA20/50/200 alignment, rising EMA50, confirmed 24-bar closing breakout, rising ADX, relative-volume and RSI strength. Wider ATR risk and trailing runner target.',
+    defaultRisk: {
+      riskPerTradePct: 0.5,
+      dailyLossLimitPct: 2,
+      maxPositionPct: 20,
+      maxConsecutiveLossesPause: 3,
+      cooldownBarsAfterLoss: 3,
+      partialExitEnabled: false,
+      trailingStopEnabled: true,
+      atrTrailMult: 2.8,
+      maxHoldBars: 96,
+    },
+    evaluate: (candles, frame, i, btcBias) => {
+      if (i < 220) return null;
+      const c = candles[i];
+      const prev = candles[i - 1];
+      const priorHigh = frame.priorHigh24[i];
+      const priorHighPrev = frame.priorHigh24[i - 1];
+      const e20 = frame.ema20[i];
+      const e50 = frame.ema50[i];
+      const e50Prev8 = frame.ema50[i - 8];
+      const e200 = frame.ema200[i];
+      const adx = frame.adx14[i];
+      const adxPrev = frame.adx14[i - 2];
+      const rsi = frame.rsi14[i];
+      const atr = frame.atr14[i];
+      const relVol = frame.relVol[i] ?? 0;
+      if ([priorHigh, priorHighPrev, e20, e50, e50Prev8, e200, adx, adxPrev, rsi, atr].some(v => v === null) || atr === null || atr <= 0) return null;
+      if (btcBias === 'BEAR' || e20! <= e50! || e50! <= e50Prev8! || e50! <= e200! || c.close <= e200!) return null;
+      if (adx! < 22 || adx! <= adxPrev! || relVol < 1.1 || rsi! < 54 || rsi! > 72) return null;
+      const atrPct = (atr / c.close) * 100;
+      if (atrPct < 0.25 || atrPct > 4.5) return null;
+      const breakout = c.close > priorHigh! && prev.close <= priorHighPrev!;
+      if (!breakout || c.close <= c.open) return null;
+      const sl = clampPct((atr * 2.2 / c.close) * 100, 0.6, 9.0);
+      const tp = clampPct(sl * 3.2, 2.0, 28.0);
+      return {
+        setupId: 'ema200_donchian_breakout_long',
+        side: 'LONG',
+        regime: frame.regimes[i],
+        stopLossPct: sl,
+        takeProfitPct: tp,
+        entryReason: `EMA20/50/200 bullish alignment; confirmed 24-bar breakout with rising ADX ${adx!.toFixed(1)}, RSI ${rsi!.toFixed(1)} and relative volume ${relVol.toFixed(2)}x.`,
+        invalidation: 'Close below the ATR stop or sustained loss of EMA50 trend structure.',
+      };
+    },
+  },
 ];

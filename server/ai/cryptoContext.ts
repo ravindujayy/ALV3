@@ -130,6 +130,7 @@ export interface CryptoIndicatorFrame {
   volumes: number[];
   sma20: Array<number | null>;
   ema9: Array<number | null>;
+  ema21: Array<number | null>;
   ema20: Array<number | null>;
   ema50: Array<number | null>;
   ema200: Array<number | null>;
@@ -207,6 +208,7 @@ export function buildCryptoIndicatorFrame(candles: OhlcvCandle[], lookback = 24)
   const volumes = candles.map((c) => c.volume);
   const sma20 = computeSMA(closes, 20);
   const ema9 = computeEMA(closes, 9);
+  const ema21 = computeEMA(closes, 21);
   const ema20 = computeEMA(closes, 20);
   const ema50 = computeEMA(closes, 50);
   const ema200 = computeEMA(closes, 200);
@@ -269,6 +271,7 @@ export function buildCryptoIndicatorFrame(candles: OhlcvCandle[], lookback = 24)
     volumes,
     sma20,
     ema9,
+    ema21,
     ema20,
     ema50,
     ema200,
